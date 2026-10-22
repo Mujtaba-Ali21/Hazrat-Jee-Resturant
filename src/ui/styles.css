@@ -480,7 +480,7 @@ svg.food { width: 100%; height: 100%; display: block; }
 .hold-fill { position: absolute; inset: 0; width: 0; background: color-mix(in srgb, var(--danger) 30%, transparent); transition: width 0.25s ease-out; }
 .btn2.holding .hold-fill { width: 100%; transition: width var(--hold) linear; }
 .hold-ring { width: 30px; height: 30px; display: grid; place-items: center; position: relative; }
-.hold-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.hold-ring svg { position: absolute; }
 .hold-ring circle { fill: none; stroke-width: 3; }
 .hold-ring .track { stroke: currentColor; opacity: 0.25; }
 .hold-ring .bar { stroke: var(--danger); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.25s ease-out; }
