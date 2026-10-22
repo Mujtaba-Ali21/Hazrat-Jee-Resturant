@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Bluetooth "classic" printers. Android 11 and older use the two old permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Android 12+: "Nearby devices" permission, asked the first time a printer is used. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- WiFi / network printers -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The app still installs on phones without Bluetooth or USB host support. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+</manifest>

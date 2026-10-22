@@ -1,0 +1,127 @@
+# Builds Hazrat Jee on GitHub's computers – free for normal use.
+#  • Android: an installable HazratJee.apk.
+#  • iPhone:  builds on a Mac (no Mac needed on your side) and makes an
+#             UNSIGNED .ipa. Install it with Sideloadly and your free Apple ID –
+#             see README, "iPhone without a Mac".
+#  • Both land on the repo's Releases page (easy to download on a phone).
+#  • Website: published to Firebase Hosting (https://hazrat-jee-resturant.web.app)
+#    on every push to main, once the FIREBASE_SERVICE_ACCOUNT secret is added
+#    (see README, "Website").
+#
+# Runs when you push to main, or by hand: Actions tab → "Build apps" → Run workflow.
+# Firebase settings come from the file .env in the repo (not secret – see .env).
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew   # Windows uploads lose the "can run" flag
+          ./gradlew assembleDebug
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HazratJee.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HazratJee-apk
+          path: android/app/build/outputs/apk/debug/HazratJee.apk
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Build for iPhone (unsigned)
+        working-directory: ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Pack the unsigned .ipa
+        working-directory: ios/App
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr HazratJee-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HazratJee-ipa
+          path: ios/App/HazratJee-unsigned.ipa
+
+  # Puts the APK and the iPhone file on the repo's "Releases" page.
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }} (${{ github.ref_name }})
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body: |
+            **Android:** download `HazratJee.apk` on the phone and tap it to install.
+            **iPhone:** `HazratJee-unsigned.ipa` – install with Sideloadly (see README, "iPhone without a Mac").
+            **Website:** https://hazrat-jee-resturant.web.app
+          files: |
+            out/HazratJee.apk
+            out/HazratJee-unsigned.ipa
+
+  # The website on Firebase Hosting (free). Skipped until the secret exists.
+  website:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm test && npm run build
+        if: env.HAS_KEY == 'true'
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.HAS_KEY == 'true'
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: hazrat-jee-resturant
+          channelId: live
+      - name: Not set up yet
+        if: env.HAS_KEY != 'true'
+        run: echo "Add the FIREBASE_SERVICE_ACCOUNT secret to publish the website (see README, 'Website')."

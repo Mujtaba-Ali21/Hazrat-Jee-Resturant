@@ -1,0 +1,157 @@
+/**
+ * The whole app: picks the screen to show (loading → first-start setup → tabs),
+ * draws the tab bar, the pages opened on top, and connects Android's back button.
+ */
+import { App as CapApp } from '@capacitor/app';
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { useEffect } from 'react';
+import { seedShop } from '../core/seed';
+import { isAndroid, isNative } from '../platform/device';
+import { useApp, type Screen, type Tab } from '../state/app';
+import { runBackHandler } from './components/back';
+import { Toast, Ur } from './components/bits';
+import { Icon } from './components/Icon';
+import type { IconName } from './icons-data';
+import { BackupScreen } from './screens/Backup';
+import { DoneScreen } from './screens/Done';
+import { ItemEditor } from './screens/ItemEditor';
+import { CategoriesEditor, CountersEditor, OptionGroupsEditor } from './screens/ListEditors';
+import { MenuScreen } from './screens/Menu';
+import { OrderScreen } from './screens/Order';
+import { PinScreen } from './screens/Pin';
+import { PrinterScreen } from './screens/Printer';
+import { SalesScreen } from './screens/Sales';
+import { SettingsScreen } from './screens/Settings';
+import { SetupScreen } from './screens/Setup';
+import { TokensScreen } from './screens/Tokens';
+
+export function App() {
+  const phase = useApp((s) => s.phase);
+  const error = useApp((s) => s.error);
+  const theme = useApp((s) => s.shop?.themeId ?? seedShop().themeId);
+
+  useEffect(() => {
+    void useApp.getState().start();
+    if (isNative) SystemBars.setStyle({ style: SystemBarsStyle.Light }).catch(() => {});
+  }, []);
+
+  // Colours of the chosen theme (see styles: [data-theme="…"]).
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  // Android back button: close the top sheet/page, then go to the Order tab, then leave the app.
+  useEffect(() => {
+    if (!isAndroid) return;
+    const sub = CapApp.addListener('backButton', () => {
+      if (runBackHandler()) return;
+      if (useApp.getState().back()) return;
+      void CapApp.minimizeApp();
+    });
+    return () => {
+      void sub.then((s) => s.remove());
+    };
+  }, []);
+
+  if (phase === 'loading') {
+    return <div className="splash" aria-busy="true" />;
+  }
+  if (phase === 'error') {
+    return (
+      <div className="setup">
+        <div className="setup-card">
+          <Icon name="warning" size={40} />
+          <h1>Something went wrong</h1>
+          <p className="muted">The app could not open its data. Close the app completely and open it again.</p>
+          <pre className="errbox">{error}</pre>
+        </div>
+      </div>
+    );
+  }
+  if (phase === 'setup') {
+    return (
+      <>
+        <SetupScreen />
+        <Toast />
+      </>
+    );
+  }
+  return <Main />;
+}
+
+function Main() {
+  const tab = useApp((s) => s.tab);
+  const stack = useApp((s) => s.stack);
+  const last = useApp((s) => s.last);
+  return (
+    <div className="app">
+      <main className="tabview">
+        {tab === 'order' && <OrderScreen />}
+        {tab === 'tokens' && <TokensScreen />}
+        {tab === 'sales' && <SalesScreen />}
+        {tab === 'menu' && <MenuScreen />}
+      </main>
+      <TabBar />
+      {last && <DoneScreen />}
+      {stack.map((s, i) => (
+        <div className="layer" key={`${s.name}-${i}`} style={{ zIndex: 40 + i }}>
+          {renderScreen(s)}
+        </div>
+      ))}
+      <Toast />
+    </div>
+  );
+}
+
+function renderScreen(s: Screen) {
+  switch (s.name) {
+    case 'settings':
+      return <SettingsScreen />;
+    case 'printer':
+      return <PrinterScreen />;
+    case 'backup':
+      return <BackupScreen />;
+    case 'pin':
+      return <PinScreen />;
+    case 'item':
+      return <ItemEditor id={s.id} />;
+    case 'counters':
+      return <CountersEditor />;
+    case 'categories':
+      return <CategoriesEditor />;
+    case 'optionGroups':
+      return <OptionGroupsEditor />;
+  }
+}
+
+const TABS: { id: Tab; icon: IconName; en: string; ur: string; owner?: boolean }[] = [
+  { id: 'order', icon: 'squares-four', en: 'Order', ur: 'آرڈر' },
+  { id: 'tokens', icon: 'receipt', en: 'Tokens', ur: 'ٹوکن' },
+  { id: 'sales', icon: 'chart-bar', en: 'Sales', ur: 'سیل', owner: true },
+  { id: 'menu', icon: 'fork-knife', en: 'Menu', ur: 'مینو', owner: true },
+];
+
+function TabBar() {
+  const tab = useApp((s) => s.tab);
+  const go = useApp((s) => s.go);
+  const hasPin = useApp((s) => !!s.shop?.pin);
+  const unlocked = useApp((s) => s.unlockedUntil > Date.now());
+  return (
+    <nav className="tabbar">
+      {TABS.map((t) => (
+        <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+          <span className="pill">
+            <Icon name={t.icon} size={23} fill={tab === t.id} />
+          </span>
+          {t.owner && hasPin && (
+            <span className="lk">
+              <Icon name={unlocked ? 'lock-simple-open' : 'lock-simple'} size={11} fill />
+            </span>
+          )}
+          <span className="en">{t.en}</span>
+          <Ur>{t.ur}</Ur>
+        </button>
+      ))}
+    </nav>
+  );
+}

@@ -1,0 +1,39 @@
+// Firestore security rules for the Hazrat Jee app.
+// Paste this into: Firebase console → Firestore Database → Rules → Publish.
+//
+// How the data is protected:
+//  • Every phone signs in "anonymously" (no account, no email).
+//  • A shop's data lives under shops/<SHOP CODE>/… . The shop code is a long
+//    random secret (16 characters). Nobody can list the shops, so without the
+//    code nobody can find or read the data.
+//  • An older copy of a record can never overwrite a newer one.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /shops/{shopCode}/{col}/{docId} {
+      allow read: if signedIn() && validCode(shopCode) && validCol(col);
+
+      allow create: if signedIn() && validCode(shopCode) && validCol(col)
+        && request.resource.data.id == docId
+        && request.resource.data.updatedAt is int;
+
+      allow update: if signedIn() && validCode(shopCode) && validCol(col)
+        && request.resource.data.id == docId
+        && request.resource.data.updatedAt is int
+        && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+      // Records are never really deleted (they get "deleted: true" instead).
+      allow delete: if false;
+    }
+  }
+
+  function signedIn() {
+    return request.auth != null;
+  }
+  function validCode(code) {
+    return code.size() == 19;
+  }
+  function validCol(col) {
+    return col in ['settings', 'categories', 'counters', 'optionGroups', 'items', 'orders', 'devices'];
+  }
+}

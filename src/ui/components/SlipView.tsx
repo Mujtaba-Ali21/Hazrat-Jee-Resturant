@@ -1,0 +1,61 @@
+/**
+ * Shows a slip on screen the way the printer will print it
+ * (same lines, same widths – see core/slips.ts).
+ */
+import type { Slip, SlipLine } from '../../core/slips';
+import { columnsFor, padRow, smallColumnsFor } from '../../printing/encode';
+
+/** Caption above a slip on screen, matching what's printed on it. */
+export function slipCaption(slips: Slip[], i: number): string {
+  const s = slips[i];
+  if (s.kind === 'bill') return 'Customer copy – customer keeps this';
+  if (s.kind === 'total') return 'Slip with the total';
+  if (s.kind === 'test') return 'Test slip';
+  const products = slips.filter((x) => x.kind === 'product');
+  if (products.length === 1) return s.title; // no "Slip 1 of 1"
+  return `Slip ${products.indexOf(s) + 1} of ${products.length} – ${s.title}`;
+}
+
+export function SlipView({ slip, paper = 58 }: { slip: Slip; paper?: 58 | 80 }) {
+  const cols = columnsFor(paper);
+  return (
+    <div className={`slip p${paper}`} style={{ ['--cols' as string]: cols, ['--scols' as string]: smallColumnsFor(paper) }}>
+      {slip.lines.map((l, i) => (
+        <SlipRow key={i} l={l} cols={cols} />
+      ))}
+    </div>
+  );
+}
+
+function SlipRow({ l, cols }: { l: SlipLine; cols: number }) {
+  switch (l.t) {
+    case 'text': {
+      const cls = ['sl', l.bold && 'b', l.align === 'center' && 'c', l.align === 'right' && 'r', l.tall && 'tall', l.size === 2 && 'x2', l.size === 3 && 'x3', l.small && 'sm']
+        .filter(Boolean)
+        .join(' ');
+      return <div className={cls}>{l.text || ' '}</div>;
+    }
+    case 'row':
+      return (
+        <>
+          {padRow(l.left, l.right, cols).map((r, i) => (
+            <div key={i} className={`sl ${l.bold ? 'b' : ''}`}>
+              {r}
+            </div>
+          ))}
+        </>
+      );
+    case 'rule':
+      return <div className="sl dash">{'-'.repeat(cols)}</div>;
+    case 'gap':
+      return (
+        <>
+          {Array.from({ length: l.n }, (_, i) => (
+            <div key={i} className="sl">
+              {' '}
+            </div>
+          ))}
+        </>
+      );
+  }
+}
