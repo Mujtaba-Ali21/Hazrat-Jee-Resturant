@@ -53,6 +53,9 @@ export function OrderScreen() {
   // Items with no price yet (coming soon, or only used inside deals) stay off the order screen,
   // and so do items of the other menu (day / evening).
   const visible = useMemo(() => items.filter((i) => !i.deleted && i.sizes.some((z) => z.price > 0) && onShift(i, shift)), [items, shift]);
+  // Day items still waiting for a price (biryani, pulao, nashta…): say so, so the owner knows where they are.
+  const unpriced = useMemo(() => (shift === 'day' ? items.filter((i) => !i.deleted && i.shift === 'day' && !i.sizes.some((z) => z.price > 0)) : []), [items, shift]);
+  const go = useApp((s) => s.go);
   const usedCats = useMemo(() => categories.filter((c) => visible.some((i) => i.categoryId === c.id)), [categories, visible]);
   const ql = (q ?? '').trim().toLowerCase();
 
@@ -120,6 +123,16 @@ export function OrderScreen() {
             <span className="tx">
               <b><L en="No printer set up yet" ur="ابھی پرنٹر نہیں لگا" /></b>
               <span>{t('Slips will show on the screen. Tap to set up the printer.', 'پرچیاں اسکرین پر نظر آئیں گی۔ پرنٹر لگانے کے لیے یہاں دبائیں۔')}</span>
+            </span>
+            <Icon name="caret-right" size={16} />
+          </button>
+        )}
+        {unpriced.length > 0 && !ql && (
+          <button className="banner soft" onClick={() => go('menu')}>
+            <Icon name="tag" size={22} />
+            <span className="tx">
+              <b>{t(`${unpriced.length} day item${unpriced.length > 1 ? 's' : ''} need a price`, `${unpriced.length} دن کے آئٹم کی قیمت باقی ہے`)}</b>
+              <span>{t(`${unpriced.slice(0, 3).map((i) => i.nameEn).join(', ')}${unpriced.length > 3 ? '…' : ''} – they show here once the owner sets a price in Menu.`, 'مینو میں قیمت لگائیں، پھر یہاں نظر آئیں گے۔')}</span>
             </span>
             <Icon name="caret-right" size={16} />
           </button>

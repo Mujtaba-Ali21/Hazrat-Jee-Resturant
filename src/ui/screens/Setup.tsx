@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { makePin } from '../../core/pin';
 import { useApp } from '../../state/app';
 import { SAMPLE_HINT, SAMPLE_TITLE, seedShop } from '../../brand/seed';
+import { BRAND } from '../../brand';
 import { firebaseConfigured } from '../../sync/firebase';
 import { sync } from '../../sync/sync';
 import { Field } from '../components/bits';
@@ -88,8 +89,8 @@ export function SetupScreen() {
   return (
     <div className="setup">
       <div className="setup-card">
-        <div className="setup-logo">
-          <Icon name="scissors" size={40} fill />
+        <div className="setup-logo img">
+          <img src={BRAND.logoUrl} alt="" />
         </div>
         <h1>Welcome</h1>
         <p className="muted center">Let’s get your shop ready. Everything is saved on this device and works without internet.</p>
@@ -98,7 +99,7 @@ export function SetupScreen() {
 
         <div className="setup-choices">
           <button onClick={() => setKind('sample')}>
-            <Icon name="scissors" size={26} />
+            <Icon name="bowl-food" size={26} />
             <span>
               <b>{SAMPLE_TITLE}</b>
               <small>{SAMPLE_HINT}</small>
