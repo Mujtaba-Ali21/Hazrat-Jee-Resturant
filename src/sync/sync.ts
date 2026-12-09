@@ -214,7 +214,9 @@ class SyncEngine {
         const parts: QueryConstraint[] = [fs.where('_srv', '>', fs.Timestamp.fromMillis(cursor)), fs.orderBy('_srv')];
         if (last) parts.push(fs.startAfter(last));
         parts.push(fs.limit(PULL_PAGE));
-        const snap = await withTimeout(fs.getDocs(fs.query(fs.collection(fdb, 'shops', code, col), ...parts)));
+        const snap = await withTimeout(fs.getDocs(fs.query(fs.collection(fdb, 'shops', code, col), ...parts))).catch((e) => {
+          throw Object.assign(e as object, { col });
+        });
         const take: BaseDoc[] = [];
         for (const d of snap.docs) {
           const { _srv, ...data } = d.data() as BaseDoc & { _srv?: { toMillis(): number } };
@@ -240,6 +242,7 @@ class SyncEngine {
       const dirty = await local.dirty(PUSH_BATCH);
       if (!dirty.length) break;
       const ref = (col: Collection, id: string) => fs.doc(fdb, 'shops', code, col, id);
+      const refusedNow: { col: Collection; id: string }[] = [];
       try {
         const batch = fs.writeBatch(fdb);
         for (const { col, doc } of dirty) batch.set(ref(col, doc.id), { ...doc, _srv: fs.serverTimestamp() });
@@ -254,16 +257,21 @@ class SyncEngine {
           } catch (err) {
             if (!isPermission(err)) throw err;
             const remote = await withTimeout(fs.getDoc(ref(col, doc.id)));
-            if (remote.exists()) {
-              const { _srv, ...data } = remote.data() as BaseDoc & { _srv?: unknown };
-              void _srv;
-              await local.putFromRemote(col, [data]);
-              this.onPulled([col]);
+            if (!remote.exists()) {
+              // Not an older copy: the rules refuse this kind of record. Keep it waiting (never lose it) and say which.
+              refusedNow.push({ col, id: doc.id });
+              continue;
             }
+            const { _srv, ...data } = remote.data() as BaseDoc & { _srv?: unknown };
+            void _srv;
+            await local.putFromRemote(col, [data]);
+            this.onPulled([col]);
           }
         }
       }
-      await local.markClean(dirty.map((d) => ({ col: d.col, id: d.doc.id, updatedAt: d.doc.updatedAt })));
+      const ok = dirty.filter((d) => !refusedNow.some((r) => r.col === d.col && r.id === d.doc.id));
+      await local.markClean(ok.map((d) => ({ col: d.col, id: d.doc.id, updatedAt: d.doc.updatedAt })));
+      if (refusedNow.length) throw Object.assign(new Error('refused'), { code: 'permission-denied', col: refusedNow[0].col });
       if (dirty.length < PUSH_BATCH) break;
     }
   }
@@ -282,7 +290,10 @@ function friendly(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
   const msg = String((e as Error)?.message ?? e);
   if (msg === 'timeout' || code === 'unavailable') return 'The internet is too slow right now. Will try again.';
-  if (code === 'permission-denied') return 'Firebase refused the data. Check the security rules (see README).';
+  if (code === 'permission-denied') {
+    const col = (e as { col?: string })?.col;
+    return `Firebase refused the data${col ? ` (${col})` : ''}. Publish the latest security rules – firebase/firestore.rules (see README).`;
+  }
   if (code.startsWith('auth/')) return 'Could not sign in to Firebase. Is "Anonymous" sign-in switched on? (see README)';
   if (code === 'resource-exhausted') return 'Today\'s free Firebase limit is used up. It resets tomorrow; nothing is lost.';
   return msg;
