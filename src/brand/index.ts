@@ -20,6 +20,8 @@ export const BRAND = {
   appId: 'com.vyranium.hazratjee',
   /** Name of the database on the device (never change after shops start using the app). */
   db: 'hazratjeepos',
+  /** Licence codes for this app have ids starting with this (HJ-01, HJ-DEMO…). */
+  licencePrefix: 'HJ-',
   /** The colour logo shown at the top of the order screen. */
   logoUrl,
   /** Shown only while the shop's name still looks like this brand (a renamed copy gets a plain icon). */

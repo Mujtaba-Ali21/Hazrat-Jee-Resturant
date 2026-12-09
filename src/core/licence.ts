@@ -78,6 +78,8 @@ export interface VyrMessage {
 export interface LicencePayload {
   p: string;
   id: string;
+  /** Optional: the app this code is for (BRAND.key). Without it the id prefix decides (HJ-…, CB-…). */
+  a?: string;
   n: string;
   u: string;
   i: number;

@@ -4,6 +4,7 @@
  * changes, and share a new code with the shop's other devices.
  * The rules are in core/licence.ts; the settings in config/licence.ts.
  */
+import { BRAND } from '../brand';
 import { LICENCE } from '../config/licence';
 import {
   applyCode, extractCode, licenceStatus, pinResetValid, promoteQueued, verifyCode,
@@ -14,12 +15,37 @@ import { openStore } from './store';
 
 const KEY = 'licence';
 
+/**
+ * Every Vyranium food app checks codes with the same key, so a code also says
+ * which app it is for: its licence id starts with this app's prefix ("HJ-…",
+ * "CB-…"), or it names the app (a = BRAND.key). A Hazrat Jee code does nothing in Crispy Bite.
+ */
+export function forThisApp(p: Pick<LicencePayload, 'id'> & { a?: string }): boolean {
+  if (p.a) return p.a === BRAND.key;
+  return p.id.toUpperCase().startsWith(BRAND.licencePrefix);
+}
+
+async function verifyForApp(code: string): Promise<LicencePayload | null> {
+  const payload = await verifyCode(code, LICENCE.publicKey, LICENCE.product);
+  return payload && forThisApp(payload) ? payload : null;
+}
+
 export async function loadLicence(): Promise<LicenceState> {
   const db = await openStore();
   const now = Date.now();
   let st = await db.getMeta<LicenceState>(KEY);
   if (!st) {
     st = { firstRun: now, maxSeen: now };
+    await db.setMeta(KEY, st);
+  }
+  // A code for another Vyranium app (taken by an older version) is dropped: back to demo.
+  if ((st.payload && !forThisApp(st.payload)) || (st.queue ?? []).some((q) => !forThisApp(q.payload))) {
+    const keep = !st.payload || forThisApp(st.payload);
+    st = {
+      firstRun: st.firstRun, maxSeen: st.maxSeen, lastOnline: st.lastOnline,
+      ...(keep ? { code: st.code, payload: st.payload } : {}),
+      queue: (st.queue ?? []).filter((q) => forThisApp(q.payload)),
+    };
     await db.setMeta(KEY, st);
   }
   return st;
@@ -55,7 +81,9 @@ export type EnterResult =
 /** A code arrived (typed, link, sync, feed). Checks it and uses or queues it. */
 export async function takeCode(st: LicenceState, raw: string): Promise<EnterResult> {
   const code = extractCode(raw);
-  const payload = await verifyCode(code, LICENCE.publicKey, LICENCE.product);
+  const any = await verifyCode(code, LICENCE.publicKey, LICENCE.product);
+  if (any && !forThisApp(any)) return { ok: false, error: `This code is for another app (${any.n}, ${any.id}). It does not work in ${BRAND.nameEn}.` };
+  const payload = any;
   if (!payload) return { ok: false, error: 'This code is not valid. Copy the whole code from the message and try again.' };
   const r = applyCode(st, code, payload, Date.now());
   switch (r.result) {
@@ -76,7 +104,7 @@ export async function takeCode(st: LicenceState, raw: string): Promise<EnterResu
 
 /** Is this a valid PIN-reset code for this shop (for the PIN screen)? */
 export async function checkPinReset(st: LicenceState, raw: string): Promise<boolean> {
-  const payload = await verifyCode(extractCode(raw), LICENCE.publicKey, LICENCE.product);
+  const payload = await verifyForApp(extractCode(raw));
   return !!payload && pinResetValid(st, payload, Date.now());
 }
 
