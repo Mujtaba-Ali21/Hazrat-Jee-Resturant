@@ -30,7 +30,10 @@ export async function fillDemo(shop: ShopSettings, items: Item[], groups: Option
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const sell = items.filter((i) => i.available && i.sizes[0].price > 0);
   const weight = (i: Item) => (/zinger|deal|broast|pizza|fries|roll|tikka|karahi|biryani|chapati|paratha/i.test(i.nameEn) ? 3 : /drink|pepsi|7up|dew|sting|water/i.test(i.nameEn) ? 2 : 1);
-  const bagFor = (shift: 'day' | 'night') => sell.filter((i) => onShift(i, shift)).flatMap((i) => Array(weight(i)).fill(i) as Item[]);
+  const bagFor = (shift: 'day' | 'night') => {
+    const on = shop.shifts?.on ? sell.filter((i) => onShift(i, shift)) : sell;
+    return (on.length ? on : sell).flatMap((i) => Array(weight(i)).fill(i) as Item[]);
+  };
   const bags = { day: bagFor('day'), night: bagFor('night') };
   const ledger: LedgerEntry[] = [];
   const P = (id: string, name: string, phone: string, kind: Party['kind'] = 'customer', limit?: number): Party => ({ id, updatedAt: 3, kind, name, phone, ...(limit ? { limit } : {}) });
