@@ -89,24 +89,23 @@ describe('slips', () => {
   const shopOff = { nameEn: 'Test Shop', billSlip: false, fridgeSlips: false };
   const lines = [tap('item-fries', 1, 5), tap('item-fries', 0, 5), tap('item-zingerburger'), tap('item-colddrink', 0, 2)];
 
-  it('bill off: one slip per product, money and fridge items on the last slip, credit on every slip', () => {
+  it('bill off: one slip per product, money and fridge items on the last slip, credit on the customer\'s slip', () => {
     const o = order(lines, { given: 2000, change: 2000 - cartTotal(lines) });
     const slips = buildSlips(o, { shop: shopOff, counters });
     expect(slips.map((s) => s.title)).toEqual(['Token 31 - Fries', 'Token 12 - Zinger Burger']);
     const first = text(slips[0]);
     const last = text(slips[1]);
-    expect(first).toContain('31');
+    expect(first).toContain('TOKEN 31');
     expect(first.join(' ')).not.toContain('F-31');
-    expect(first).toContain('Order 57 | Slip 1 of 2');
-    expect(first).toContain('5 x Rs 100 | 500');
-    expect(first).toContain('This slip | Rs 750');
-    expect(first.join(' ')).not.toContain('TOTAL');
-    expect(last).toContain('FROM THE FRIDGE');
+    expect(first.some((l) => l.includes('Order 57') && l.includes('1/2'))).toBe(true);
+    expect(first).toContain('5 x Rs 100');
+    expect(first.join(' ')).not.toMatch(/TOTAL|TEST SHOP/); // a kitchen slip: no prices, no shop name
+    expect(last[0]).toBe('TEST SHOP'); // the customer's slip starts with the shop
     expect(last).toContain('2 x Cold Drink (Regular) | 240');
-    expect(last).toContain('ORDER TOTAL (2 slips) | Rs 1,440');
-    expect(last).toContain('Cash given | Rs 2,000');
-    expect(last).toContain('Change | Rs 560');
-    for (const s of slips) expect(text(s).join(' ')).toContain('Developed By Mujtaba');
+    expect(last).toContain('TOTAL (2 slips) | Rs 1,440');
+    expect(last).toContain('Cash Rs 2,000 | Change Rs 560');
+    expect(last.join(' ')).toContain('Software by Vyranium');
+    expect(first.join(' ')).not.toContain('Software by Vyranium');
   });
 
   it('bill on: stall slips have no prices, the customer copy has everything and the credit', () => {
@@ -116,11 +115,11 @@ describe('slips', () => {
     expect(text(slips[0]).join(' ')).not.toMatch(/Rs 750|500|Developed/);
     expect(text(slips[0])).toContain('5 x Rs 100');
     const bill = text(slips[2]);
-    expect(bill).toContain('CUSTOMER COPY');
+    expect(bill[0]).toBe('TEST SHOP');
     expect(bill).toContain('Token 31 - Fries');
     expect(bill).toContain('TOTAL | Rs 1,440');
     expect(bill).toContain('Paid by | JazzCash');
-    expect(bill.join(' ')).toContain('Developed By Mujtaba');
+    expect(bill.join(' ')).toContain('Software by Vyranium');
   });
 
   it('a single slip does not say "Slip 1 of 1"', () => {
@@ -128,8 +127,8 @@ describe('slips', () => {
     const slips = buildSlips(o, { shop: shopOff, counters });
     expect(slips).toHaveLength(1);
     expect(text(slips[0]).join(' ')).not.toContain('of 1');
-    expect(text(slips[0]).some((l) => l.startsWith('Order 57'))).toBe(true);
-    expect(text(slips[0])).toContain('ORDER TOTAL | Rs 450');
+    expect(text(slips[0]).some((l) => l.includes('Order 57'))).toBe(true);
+    expect(text(slips[0])).toContain('TOTAL | Rs 450');
   });
 
   it('only fridge items and bill off: one slip with the total', () => {
@@ -148,9 +147,9 @@ describe('slips', () => {
   });
 });
 
-describe('slip modes (Hazrat Jee)', () => {
+describe('slip modes (one turn slip per customer)', () => {
   const lines = [tap('item-fries', 1, 2), tap('item-spiral'), tap('item-zingerburger'), tap('item-colddrink', 0, 2)];
-  const hj = { nameEn: 'Hazrat Jee Restaurant', billSlip: true, fridgeSlips: false, slipMode: 'order' as const, billHeader: 'Main Bazaar, Lahore\n0300-1234567', billFooter: 'Shukriya! Phir zaroor aaiye.' };
+  const hj = { nameEn: 'Sonu Hair Salon', billSlip: true, fridgeSlips: false, slipMode: 'order' as const, billHeader: 'Main Bazaar, Lahore\n0300-1234567', billFooter: 'Shukriya! Phir zaroor aaiye.' };
 
   function orderIn(mode: 'order' | 'stall', extra: Partial<Order> = {}): Order {
     const { groups: g } = groupLines(lines, counters, false, mode);
@@ -169,7 +168,7 @@ describe('slip modes (Hazrat Jee)', () => {
     const slips = buildSlips(o, { shop: hj, counters });
     expect(slips.map((s) => s.kind)).toEqual(['product', 'bill']);
     const kitchen = text(slips[0]);
-    expect(kitchen).toContain('57');
+    expect(kitchen).toContain('TOKEN 57');
     expect(kitchen).toContain('TABLE 6');
     expect(kitchen).toContain('2 x Fries (Rs 100)');
     expect(kitchen).toContain('1 x Zinger Burger');
@@ -184,9 +183,9 @@ describe('slip modes (Hazrat Jee)', () => {
     expect(bill).toContain('TABLE 6 | 8:05 PM');
     expect(bill).toContain('2 x Cold Drink (Regular) | 240');
     expect(bill).toContain('TOTAL | Rs 1,040');
-    expect(bill).toContain('Change | Rs 960');
+    expect(bill).toContain('Cash Rs 2,000 | Change Rs 960');
     expect(bill).toContain('Shukriya! Phir zaroor aaiye.');
-    expect(bill.join(' ')).toContain('Developed By Mujtaba');
+    expect(bill.join(' ')).toContain('Software by Vyranium');
   });
 
   it("'stall' mode: one slip per stall, each with that stall's own token", () => {

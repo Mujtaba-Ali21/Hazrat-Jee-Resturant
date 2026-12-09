@@ -4,23 +4,28 @@
  */
 import { App as CapApp } from '@capacitor/app';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
-import { useEffect } from 'react';
-import { seedShop } from '../core/seed';
+import { useEffect, useState } from 'react';
+import { seedShop } from '../brand/seed';
 import { isAndroid, isNative } from '../platform/device';
 import { useApp, type Screen, type Tab } from '../state/app';
 import { runBackHandler } from './components/back';
-import { Toast, Ur } from './components/bits';
+import { L, ltr, Toast, Ur } from './components/bits';
 import { Icon } from './components/Icon';
 import type { IconName } from './icons-data';
 import { BackupScreen } from './screens/Backup';
 import { DoneScreen } from './screens/Done';
 import { ItemEditor } from './screens/ItemEditor';
+import { LicenceScreen, LockScreen } from './screens/Licence';
 import { CategoriesEditor, CountersEditor, OptionGroupsEditor } from './screens/ListEditors';
 import { MenuScreen } from './screens/Menu';
 import { OrderScreen } from './screens/Order';
 import { PinScreen } from './screens/Pin';
 import { PrinterScreen } from './screens/Printer';
-import { SalesScreen } from './screens/Sales';
+import { SalesScreen } from './screens/Insights';
+import { ActivityScreen, ExpensesScreen } from './screens/Money';
+import { CountScreen, StockHelpScreen, StockItemEditor, StockScreen } from './screens/Stock';
+import { KhataScreen, PartyScreen } from './screens/Khata';
+import { BillScreen, DayMenuScreen, UpdatesScreen } from './screens/More';
 import { SettingsScreen } from './screens/Settings';
 import { SetupScreen } from './screens/Setup';
 import { TokensScreen } from './screens/Tokens';
@@ -83,12 +88,15 @@ function Main() {
   const tab = useApp((s) => s.tab);
   const stack = useApp((s) => s.stack);
   const last = useApp((s) => s.last);
+  const locked = useApp((s) => !s.licence.usable);
   return (
     <div className="app">
+      <VyrMessage />
       <main className="tabview">
         {tab === 'order' && <OrderScreen />}
         {tab === 'tokens' && <TokensScreen />}
         {tab === 'sales' && <SalesScreen />}
+        {tab === 'stock' && <StockScreen />}
         {tab === 'menu' && <MenuScreen />}
       </main>
       <TabBar />
@@ -98,6 +106,7 @@ function Main() {
           {renderScreen(s)}
         </div>
       ))}
+      {locked && !stack.some((s) => s.name === 'licence') && <LockScreen />}
       <Toast />
     </div>
   );
@@ -121,6 +130,28 @@ function renderScreen(s: Screen) {
       return <CategoriesEditor />;
     case 'optionGroups':
       return <OptionGroupsEditor />;
+    case 'licence':
+      return <LicenceScreen />;
+    case 'stockItem':
+      return <StockItemEditor id={s.id} />;
+    case 'count':
+      return <CountScreen />;
+    case 'expenses':
+      return <ExpensesScreen />;
+    case 'activity':
+      return <ActivityScreen />;
+    case 'khata':
+      return <KhataScreen kind={s.kind} />;
+    case 'party':
+      return <PartyScreen id={s.id} />;
+    case 'stockHelp':
+      return <StockHelpScreen />;
+    case 'dayMenu':
+      return <DayMenuScreen />;
+    case 'bill':
+      return <BillScreen />;
+    case 'updates':
+      return <UpdatesScreen />;
   }
 }
 
@@ -128,17 +159,41 @@ const TABS: { id: Tab; icon: IconName; en: string; ur: string; owner?: boolean }
   { id: 'order', icon: 'squares-four', en: 'Order', ur: 'آرڈر' },
   { id: 'tokens', icon: 'receipt', en: 'Tokens', ur: 'ٹوکن' },
   { id: 'sales', icon: 'chart-bar', en: 'Sales', ur: 'سیل', owner: true },
+  { id: 'stock', icon: 'package', en: 'Stock', ur: 'اسٹاک', owner: true },
   { id: 'menu', icon: 'fork-knife', en: 'Menu', ur: 'مینو', owner: true },
 ];
 
+/** A message from Vyranium (sent inside a code), shown until its date or until closed today. */
+function VyrMessage() {
+  const m = useApp((s) => s.licence.message);
+  const lang = useApp((s) => s.lang);
+  const key = m ? `vyr-msg-${m.t}-${new Date().toDateString()}` : '';
+  const [, force] = useState(0);
+  if (!m) return null;
+  try {
+    if (sessionStorage.getItem(key)) return null;
+  } catch {
+    /* ignore */
+  }
+  const text = lang === 'ur' && m.tu ? ltr(m.tu) : m.t;
+  return (
+    <div className={`vyrmsg ${m.k === 'warn' ? 'warn' : ''}`} role="status">
+      <Icon name={m.k === 'warn' ? 'warning' : 'info'} size={18} fill />
+      <span>{text}{lang === 'both' && m.tu ? <Ur>{m.tu}</Ur> : null}</span>
+      <button className="iconbtn" aria-label="Close" onClick={() => { try { sessionStorage.setItem(key, '1'); } catch { /* */ } force((n) => n + 1); }}><Icon name="x" size={16} /></button>
+    </div>
+  );
+}
+
 function TabBar() {
   const tab = useApp((s) => s.tab);
+  const inv = useApp((s) => s.licence.features.inv);
   const go = useApp((s) => s.go);
   const hasPin = useApp((s) => !!s.shop?.pin);
   const unlocked = useApp((s) => s.unlockedUntil > Date.now());
   return (
     <nav className="tabbar">
-      {TABS.map((t) => (
+      {TABS.filter((t) => t.id !== 'stock' || inv).map((t) => (
         <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
           <span className="pill">
             <Icon name={t.icon} size={23} fill={tab === t.id} />
@@ -148,8 +203,7 @@ function TabBar() {
               <Icon name={unlocked ? 'lock-simple-open' : 'lock-simple'} size={11} fill />
             </span>
           )}
-          <span className="en">{t.en}</span>
-          <Ur>{t.ur}</Ur>
+          <L en={t.en} ur={t.ur} className="tl2" />
         </button>
       ))}
     </nav>

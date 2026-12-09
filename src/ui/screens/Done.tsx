@@ -53,7 +53,7 @@ export function DoneScreen() {
           <div className="big">
             <small>Token</small>
             <div className="n">{tokenLabel(tokens[0])}</div>
-            <div className="what">{order.table ? `Table ${order.table}` : tokenName(order, tokens[0])}</div>
+            <div className="what">{order.staff ? `With ${order.staff}` : tokenName(order, tokens[0])}</div>
           </div>
         ) : (
           <div className="bigs">
@@ -68,8 +68,8 @@ export function DoneScreen() {
 
         <div className="facts">
           <span className="fact">
-            <Icon name={order.type === 'parcel' ? 'bag' : 'armchair'} size={18} fill />
-            {order.type === 'parcel' ? 'Parcel' : 'Eat here'}
+            <Icon name={order.type === 'parcel' ? 'bag' : order.type === 'delivery' ? 'moped' : 'armchair'} size={18} fill />
+            {typeLabel(order)}
           </span>
           <span className="fact">{rs(order.total)}</span>
           <span className="fact">{PAY_LABEL[order.pay].en}</span>
@@ -310,4 +310,9 @@ function UndoButton({ secondsLeft, disabled, onUndo }: { secondsLeft: number; di
       </span>
     </button>
   );
+}
+
+/** Takeaway · Dine-in (table 4) · Delivery */
+export function typeLabel(o: { type: string; table?: number }): string {
+  return o.type === 'parcel' ? 'Takeaway' : o.type === 'delivery' ? 'Delivery' : o.table ? `Table ${o.table}` : 'Dine-in';
 }

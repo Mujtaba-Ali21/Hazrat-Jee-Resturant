@@ -20,6 +20,7 @@
  * (printing/encode.ts) and into the on-screen preview (ui/components/SlipView).
  */
 import { DEVELOPER_CREDIT } from '../config/developer';
+import type { ReceiptControl } from './licence';
 import { lineTotal, sizeText } from './cart';
 import { rs } from './money';
 import { clock, dmy } from './time';
@@ -34,13 +35,15 @@ export type SlipLine =
    *   tall       – double height, normal width (easy to read but still fits the paper)
    *   small      – the printer's small font
    */
-  | { t: 'text'; text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 1 | 2 | 3; tall?: boolean; small?: boolean }
+  | { t: 'text'; text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 1 | 2 | 3; tall?: boolean; small?: boolean; wrap?: boolean; indent?: number }
   /** Text on the left, amount on the right. */
-  | { t: 'row'; left: string; right: string; bold?: boolean }
+  | { t: 'row'; left: string; right: string; bold?: boolean; tall?: boolean }
   /** A dashed line across the paper. */
   | { t: 'rule' }
   /** Empty lines. */
-  | { t: 'gap'; n: number };
+  | { t: 'gap'; n: number }
+  /** The shop's logo (a black-and-white picture), centred. Printers that can't print pictures skip it. */
+  | { t: 'logo'; src: string };
 
 export interface Slip {
   kind: 'product' | 'total' | 'bill' | 'test';
@@ -70,7 +73,7 @@ export const ORDER_SLIP_KEY = 'order';
  * Split order lines into slips (and the fridge lines that ride along with the total).
  *   mode 'product' – one slip per product (all its sizes together)
  *   mode 'stall'   – one slip per stall (counter)
- *   mode 'order'   – one kitchen slip with everything                 ← Hazrat Jee
+ *   mode 'order'   – one kitchen slip with everything (the salon)
  */
 export function groupLines(
   lines: OrderLine[],
@@ -159,18 +162,22 @@ export function tokenLabel(t: Pick<IssuedToken, 'code' | 'number'>): string {
   return String(t.number);
 }
 
-/** What a token's slip is for ("Fries", "Kitchen"), also for orders saved before names were stored. */
+/** What a token's slip is for ("Hair cut", "Your turn"), also for orders saved before names were stored. */
 export function tokenName(order: Pick<Order, 'lines'>, t: IssuedToken): string {
+  if (t.itemId === ORDER_SLIP_KEY) return 'Your turn';
   if (t.name) return t.name;
-  if (t.itemId === ORDER_SLIP_KEY) return 'Kitchen';
   return order.lines.find((l) => l.itemId === t.itemId)?.nameEn ?? '';
 }
 
-/** "PARCEL", "EAT HERE" or "TABLE 6". */
+/** "TAKEAWAY", "DINE-IN" / "TABLE 4" or "DELIVERY". */
 export function orderTypeText(order: Pick<Order, 'type' | 'table'>): string {
-  if (order.type === 'parcel') return 'PARCEL';
-  return order.table ? `TABLE ${order.table}` : 'EAT HERE';
+  if (order.type === 'parcel') return 'TAKEAWAY';
+  if (order.type === 'delivery') return 'DELIVERY';
+  return order.table ? `TABLE ${order.table}` : 'DINE-IN';
 }
+
+/** The demo / licence line printed at the top and bottom of every slip (see core/licence.ts). */
+export const DEMO_STAMP = '** DEMO - NOT FOR BUSINESS **';
 
 /* ───────────────────────────── Building slips ───────────────────────────── */
 
@@ -179,6 +186,19 @@ export interface SlipContext {
   counters: Counter[];
   /** Override for tests; normally comes from config/developer.ts */
   credit?: typeof DEVELOPER_CREDIT;
+  /**
+   * Licence (core/licence.ts): demo → every slip says DEMO at the top and the
+   * bottom; licensedName → the shop name on slips is the one in the licence
+   * (so one licence code can't be passed around to other shops).
+   */
+  demo?: boolean;
+  licensedName?: string;
+  /** What Vyranium decides about bills (from the licence code). */
+  rc?: ReceiptControl;
+  /** Logo picture for the top of the bill (data URL / file URL), or none. */
+  logo?: string | null;
+  /** Item descriptions ("what's inside" for deals), printed small on kitchen slips. */
+  descs?: Record<string, string>;
 }
 
 const PAY_NAMES: Record<Order['pay'], string> = {
@@ -186,16 +206,32 @@ const PAY_NAMES: Record<Order['pay'], string> = {
   jazzcash: 'JazzCash',
   easypaisa: 'Easypaisa',
   card: 'Card',
+  udhar: 'Udhar',
 };
 
-/** Build every slip an order prints, in printing order. */
+/**
+ * Build every slip an order prints, in printing order.
+ *
+ * Made to be clean and short (thermal paper costs money):
+ *  • Kitchen slips: the token big, the order type and time on one line, then what to make.
+ *    No shop name, no prices (unless they are also the customer's slip).
+ *  • The customer's bill: logo (or the shop name), the token, one line for order / time,
+ *    the items with prices, the total big, cash and change on one line, a short footer.
+ */
 export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
   const mode = ctx.shop.slipMode ?? 'product';
   const { groups, fridgeLines } = groupLines(order.lines, ctx.counters, ctx.shop.fridgeSlips, mode);
-  const credit = ctx.credit ?? DEVELOPER_CREDIT;
+  const rc = ctx.rc ?? {};
+  const hide = new Set(rc.hide ?? []);
+  const credit = rc.cr ? { lines: rc.cr, gapLines: DEVELOPER_CREDIT.gapLines, placement: placementOf(rc.cp) } : (ctx.credit ?? DEVELOPER_CREDIT);
   const bill = ctx.shop.billSlip;
-  const headerLines = textLines(ctx.shop.billHeader);
-  const footerLines = textLines(ctx.shop.billFooter);
+  const headerLines = hide.has('header') ? [] : rc.hd ?? textLines(ctx.shop.billHeader);
+  const footerLines = [...(hide.has('footer') ? [] : rc.ft ?? textLines(ctx.shop.billFooter)), ...(rc.ad ? [rc.ad] : [])];
+  const time = (t: number) => (hide.has('time') ? '' : clock(t));
+  const money = (o: Order, n: number) => moneyBlock(o, n, hide);
+  const shopName = ctx.licensedName || ctx.shop.nameEn;
+  const logo = !hide.has('logo') && ctx.logo ? ctx.logo : null;
+  const descs = ctx.descs ?? {};
   const slips: Slip[] = [];
 
   groups.forEach((g, i) => {
@@ -203,37 +239,34 @@ export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
     const counter = ctx.counters.find((c) => c.id === g.counterId);
     const isLast = i === groups.length - 1;
     const kitchen = g.itemId === ORDER_SLIP_KEY;
+    // Bill OFF: the last slip is also the customer's – it gets the logo, prices and money.
+    const customers = !bill && isLast;
     const lines: SlipLine[] = [];
 
-    lines.push(...header(ctx.shop.nameEn));
-    // The token: big and in the middle, so the stall can call it out.
-    lines.push({ t: 'text', text: 'TOKEN', align: 'center', bold: true });
-    lines.push({ t: 'text', text: token ? tokenLabel(token) : '-', align: 'center', bold: true, size: 3 });
+    if (customers) lines.push(...header(shopName, headerLines, logo));
+    // The token: big and in the middle, so the kitchen can call it out.
+    lines.push({ t: 'text', text: token ? `TOKEN ${tokenLabel(token)}` : 'ORDER', align: 'center', bold: true, size: 2 });
     if (kitchen) {
-      // One kitchen slip: parcel or which table matters most to the kitchen.
-      lines.push({ t: 'text', text: orderTypeText(order), align: 'center', bold: true, size: 2 });
-      lines.push({ t: 'row', left: dmy(order.day), right: clock(order.createdAt) });
+      lines.push({ t: 'text', text: orderTypeText(order), align: 'center', bold: true, tall: true });
+      lines.push({ t: 'text', text: [`Order ${order.number}`, time(order.createdAt), order.staff ? `Waiter ${order.staff}` : ''].filter(Boolean).join(' | '), align: 'center', small: true });
     } else {
-      if (counter?.name) lines.push({ t: 'text', text: counter.name.toUpperCase(), align: 'center' });
-      if (order.table) lines.push({ t: 'text', text: `TABLE ${order.table}`, align: 'center', bold: true, size: 2 });
-      // "Slip 1 of 2" only when there IS more than one slip.
-      lines.push({ t: 'row', left: `Order ${order.number}`, right: groups.length > 1 ? `Slip ${i + 1} of ${groups.length}` : '' });
-      lines.push({ t: 'row', left: order.type === 'parcel' ? 'PARCEL' : 'EAT HERE', right: clock(order.createdAt), bold: false });
+      if (counter?.name) lines.push({ t: 'text', text: counter.name.toUpperCase(), align: 'center', bold: true });
+      lines.push({ t: 'text', text: [orderTypeText(order), `Order ${order.number}`, groups.length > 1 ? `${i + 1}/${groups.length}` : '', time(order.createdAt)].filter(Boolean).join(' | '), align: 'center', small: true });
+      if (order.staff) lines.push({ t: 'text', text: `Waiter ${order.staff}`, align: 'center', small: true });
     }
     lines.push({ t: 'rule' });
 
     // What to make. With the customer bill on, these slips carry no prices.
-    if (mode === 'product') lines.push(...productBlock(g, !bill));
+    if (mode === 'product') lines.push(...productBlock(g, customers, descs));
     else {
-      lines.push(...lineRows(g.lines, !bill, true));
-      if (!bill && !kitchen && g.lines.length > 1) lines.push({ t: 'row', left: 'This slip', right: rs(sum(g.lines)), bold: true });
+      lines.push(...lineRows(g.lines, customers, true, descs, !customers));
+      if (customers && !kitchen && g.lines.length > 1) lines.push({ t: 'row', left: 'This slip', right: rs(sum(g.lines)), bold: true });
     }
 
-    // Bill OFF: the last slip is the one with the money (and the fridge items).
-    if (!bill && isLast) {
-      if (fridgeLines.length) lines.push({ t: 'rule' }, ...fridgeBlock(fridgeLines));
-      lines.push({ t: 'rule' }, ...moneyBlock(order, kitchen ? 0 : groups.length));
-      if (footerLines.length) lines.push({ t: 'gap', n: 1 }, ...centred(footerLines));
+    if (customers) {
+      if (fridgeLines.length) lines.push(...lineRows(fridgeLines, true, true, descs));
+      lines.push({ t: 'rule' }, ...money(order, kitchen ? 0 : groups.length));
+      if (footerLines.length) lines.push(...centred(footerLines, true));
     }
 
     if (creditOn('product', isLast, bill, credit.placement)) lines.push(...creditLines(credit));
@@ -243,39 +276,51 @@ export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
 
   // Only fridge items and no bill: still print one slip with the items and the total.
   if (!bill && groups.length === 0 && fridgeLines.length) {
-    const lines: SlipLine[] = [...header(ctx.shop.nameEn), ...centred(headerLines)];
-    lines.push({ t: 'row', left: `Order ${order.number}`, right: clock(order.createdAt) });
-    lines.push({ t: 'rule' }, ...fridgeBlock(fridgeLines), { t: 'rule' }, ...moneyBlock(order, 0));
-    if (footerLines.length) lines.push({ t: 'gap', n: 1 }, ...centred(footerLines));
+    const lines: SlipLine[] = [...header(shopName, headerLines, logo)];
+    lines.push({ t: 'row', left: `Order ${order.number}`, right: time(order.createdAt) });
+    lines.push({ t: 'rule' }, ...lineRows(fridgeLines, true, true, descs), { t: 'rule' }, ...money(order, 0));
+    if (footerLines.length) lines.push(...centred(footerLines, true));
     if (credit.placement !== 'off') lines.push(...creditLines(credit));
-    slips.push({ kind: 'total', title: 'Fridge items', lines });
+    slips.push({ kind: 'total', title: 'Products', lines });
   }
 
-  // The customer copy: everything, with prices and the change.
+  // The customer's bill: everything, with prices and the change.
   if (bill) {
-    const lines: SlipLine[] = [...header(ctx.shop.nameEn, headerLines)];
-    lines.push({ t: 'text', text: 'CUSTOMER COPY', align: 'center' });
+    const lines: SlipLine[] = [...header(shopName, headerLines, logo)];
     // One kitchen slip → one token: print it big, the customer listens for it.
     const only = order.tokens.length === 1 && order.tokens[0].itemId === ORDER_SLIP_KEY ? order.tokens[0] : null;
     if (only) lines.push({ t: 'text', text: `TOKEN ${tokenLabel(only)}`, align: 'center', bold: true, size: 2 });
-    lines.push({ t: 'rule' });
-    lines.push({ t: 'row', left: `Order ${order.number}`, right: dmy(order.day) });
-    lines.push({ t: 'row', left: orderTypeText(order), right: clock(order.createdAt) });
+    lines.push({ t: 'row', left: orderTypeText(order), right: time(order.createdAt), bold: true });
+    lines.push({
+      t: 'row',
+      left: [hide.has('orderNo') ? '' : `Order ${order.number}`, order.cashier && !hide.has('cashier') ? order.cashier : ''].filter(Boolean).join(' | '),
+      right: dmy(order.day),
+    });
+    if (order.customer && (order.customer.name || order.customer.phone)) {
+      lines.push({ t: 'row', left: order.customer.name || 'Customer', right: order.customer.phone });
+      if (order.customer.address) lines.push({ t: 'text', text: order.customer.address, small: true, wrap: true });
+    }
+    if (order.staff) lines.push({ t: 'row', left: 'Waiter', right: order.staff });
     lines.push({ t: 'rule' });
     for (const g of groups) {
       const token = order.tokens.find((t) => t.itemId === g.itemId);
       if (!only) lines.push({ t: 'text', text: token ? `Token ${tokenLabel(token)} - ${g.nameEn}` : g.nameEn, bold: true });
       lines.push(...lineRows(g.lines, true, true));
     }
-    if (fridgeLines.length) lines.push(...(only ? lineRows(fridgeLines, true, true) : fridgeBlock(fridgeLines)));
-    lines.push({ t: 'rule' }, ...moneyBlock(order, -1));
-    if (footerLines.length) lines.push({ t: 'gap', n: 1 }, ...centred(footerLines));
+    if (fridgeLines.length) lines.push(...lineRows(fridgeLines, true, true));
+    lines.push({ t: 'rule' }, ...money(order, -1));
+    if (footerLines.length) lines.push(...centred(footerLines, true));
     if (credit.placement !== 'off') lines.push(...creditLines(credit));
     slips.push({ kind: 'bill', title: 'Customer bill', lines });
   }
 
+  // Demo: stamp every slip at the top and the bottom.
+  if (ctx.demo) for (const s of slips) s.lines.unshift(demoLine()), s.lines.push(demoLine());
+
   return slips;
 }
+
+const demoLine = (): SlipLine => ({ t: 'text', text: DEMO_STAMP, align: 'center', bold: true });
 
 const sum = (lines: OrderLine[]) => lines.reduce((s, l) => s + lineTotal(l), 0);
 
@@ -287,8 +332,8 @@ function textLines(text?: string): string[] {
     .filter(Boolean);
 }
 
-function centred(lines: string[]): SlipLine[] {
-  return lines.map((text): SlipLine => ({ t: 'text', text, align: 'center' }));
+function centred(lines: string[], small = false): SlipLine[] {
+  return lines.map((text): SlipLine => ({ t: 'text', text, align: 'center', ...(small ? { small: true } : {}) }));
 }
 
 /** Should the developer credit go on this slip? */
@@ -303,21 +348,23 @@ function creditOn(kind: 'product', isLast: boolean, bill: boolean, placement: ty
       return !bill && isLast; // with the bill on, it goes on the bill instead
     case 'auto':
     default:
-      return !bill; // bill off → every slip; bill on → only the bill
+      return !bill && isLast; // bill off → on the customer's slip only; bill on → only the bill
   }
 }
 
-function header(shopName: string, below: string[] = []): SlipLine[] {
-  return [{ t: 'text', text: shopName.toUpperCase(), align: 'center', bold: true, tall: true }, ...centred(below), { t: 'rule' }];
+/** Top of the customer's slip: the logo (or the shop name in big letters), then the address lines, small. */
+function header(shopName: string, below: string[] = [], logo: string | null = null): SlipLine[] {
+  const top: SlipLine[] = logo ? [{ t: 'logo', src: logo }] : [{ t: 'text', text: shopName.toUpperCase(), align: 'center', bold: true, tall: true }];
+  return [...top, ...centred(below, true), { t: 'rule' }];
 }
 
-/** The product block of a stall slip. */
-function productBlock(g: ProductGroup, withPrices: boolean): SlipLine[] {
+/** The product block of a product slip. */
+function productBlock(g: ProductGroup, withPrices: boolean, descs: Record<string, string>): SlipLine[] {
   const out: SlipLine[] = [];
   const multiSize = g.lines.some((l) => sizeText(l.sizeEn, l.basePrice, l.sizeCount) !== '');
   // Products with sizes get a heading ("FRIES") and lines like "5 x Rs 100".
   if (multiSize) out.push({ t: 'text', text: g.nameEn.toUpperCase(), bold: true, tall: true });
-  out.push(...lineRows(g.lines, withPrices, !multiSize));
+  out.push(...lineRows(g.lines, withPrices, !multiSize, descs, !withPrices));
   // A sub-total only helps when the slip has more than one row.
   if (withPrices && g.lines.length > 1) out.push({ t: 'row', left: 'This slip', right: rs(sum(g.lines)), bold: true });
   return out;
@@ -327,8 +374,9 @@ function productBlock(g: ProductGroup, withPrices: boolean): SlipLine[] {
  * Rows for order lines.
  * withName = write the product name in the row ("2 x Zinger Burger"),
  * otherwise just the size ("5 x Rs 100") because the heading already says "FRIES".
+ * descs (kitchen) = what's inside a deal, printed small under it.
  */
-function lineRows(lines: OrderLine[], withPrices: boolean, withName: boolean): SlipLine[] {
+function lineRows(lines: OrderLine[], withPrices: boolean, withName: boolean, descs: Record<string, string> = {}, kitchen = false): SlipLine[] {
   const out: SlipLine[] = [];
   for (const l of lines) {
     const size = sizeText(l.sizeEn, l.basePrice, l.sizeCount);
@@ -337,40 +385,44 @@ function lineRows(lines: OrderLine[], withPrices: boolean, withName: boolean): S
     if (withPrices) out.push({ t: 'row', left, right: lineTotal(l).toLocaleString('en-US'), bold: true });
     else out.push({ t: 'text', text: left, bold: true, tall: true });
     const extras = l.options.map((o) => (o.price ? `+ ${o.nameEn.toLowerCase()}` : o.nameEn.toLowerCase()));
-    if (extras.length) out.push({ t: 'text', text: '   ' + extras.join(', ') });
+    if (extras.length) out.push({ t: 'text', text: extras.join(', '), small: kitchen ? false : true, wrap: true, indent: 3 });
+    if (kitchen && descs[l.itemId]) out.push({ t: 'text', text: descs[l.itemId], small: true, wrap: true, indent: 3 });
   }
   return out;
 }
 
-function fridgeBlock(lines: OrderLine[]): SlipLine[] {
-  return [{ t: 'text', text: 'FROM THE FRIDGE', bold: true }, ...lineRows(lines, true, true)];
-}
-
 /**
- * Total, payment and change.
+ * Total, payment and change – as few lines as possible.
  * slipCount > 0 → "ORDER TOTAL (2 slips)"; 0 → "TOTAL"; -1 (bill) → "TOTAL".
  */
-function moneyBlock(order: Order, slipCount: number): SlipLine[] {
+function moneyBlock(order: Order, slipCount: number, hide: Set<string> = new Set()): SlipLine[] {
   const out: SlipLine[] = [];
-  const label = slipCount > 1 ? `ORDER TOTAL (${slipCount} slips)` : slipCount === 1 ? 'ORDER TOTAL' : 'TOTAL';
-  out.push({ t: 'row', left: label, right: rs(order.total), bold: true });
+  const label = slipCount > 1 ? `TOTAL (${slipCount} slips)` : 'TOTAL';
+  if (order.discount || order.deliveryFee) out.push({ t: 'row', left: 'Items', right: rs(order.sub ?? order.total) });
+  if (order.discount) out.push({ t: 'row', left: `Discount${order.discountNote ? ` (${order.discountNote})` : ''}`, right: '- ' + rs(order.discount) });
+  if (order.deliveryFee) out.push({ t: 'row', left: 'Delivery', right: rs(order.deliveryFee) });
+  out.push({ t: 'row', left: label, right: rs(order.total), bold: true, tall: true });
+  if (hide.has('pay')) return out;
   if (order.pay === 'cash') {
-    if (order.given && order.given > order.total) {
-      out.push({ t: 'row', left: 'Cash given', right: rs(order.given) });
-      out.push({ t: 'row', left: 'Change', right: rs(order.given - order.total), bold: true });
-    } else {
-      out.push({ t: 'row', left: 'Paid', right: 'Cash' });
-    }
+    if (order.given && order.given > order.total) out.push({ t: 'row', left: `Cash ${rs(order.given)}`, right: `Change ${rs(order.given - order.total)}` });
+    else out.push({ t: 'row', left: 'Paid', right: 'Cash' });
+  } else if (order.pay === 'udhar') {
+    if (order.paidNow) out.push({ t: 'row', left: 'Paid now', right: rs(order.paidNow) });
+    out.push({ t: 'row', left: 'UDHAR (pay later)', right: rs(order.total - (order.paidNow ?? 0)), bold: true });
   } else {
     out.push({ t: 'row', left: 'Paid by', right: PAY_NAMES[order.pay] });
   }
   return out;
 }
 
+function placementOf(cp?: ReceiptControl['cp']): typeof DEVELOPER_CREDIT.placement {
+  return cp === 'every' ? 'every-slip' : cp === 'customer' ? 'customer-only' : cp === 'off' ? 'off' : 'auto';
+}
+
 /** The developer credit: a gap so it stands apart, then small centred lines. */
 function creditLines(credit: typeof DEVELOPER_CREDIT): SlipLine[] {
   return [
-    { t: 'gap', n: credit.gapLines },
+    { t: 'gap', n: Math.min(1, credit.gapLines) },
     ...credit.lines.map((text): SlipLine => ({ t: 'text', text, align: 'center', small: true })),
   ];
 }
@@ -385,8 +437,8 @@ export function testSlip(shopName: string, paper: 58 | 80, credit = DEVELOPER_CR
       { t: 'text', text: 'TEST PRINT', align: 'center', bold: true },
       { t: 'text', text: '57', align: 'center', bold: true, size: 3 },
       { t: 'row', left: `Paper ${paper} mm`, right: 'OK' },
-      { t: 'row', left: '2 x Rs 100', right: '200', bold: true },
-      { t: 'text', text: '   masala, ketchup' },
+      { t: 'row', left: '1 x Zinger Burger', right: '400', bold: true },
+      { t: 'text', text: '   + cheese slice, extra spicy' },
       { t: 'rule' },
       { t: 'text', text: 'If you can read this, the', align: 'center' },
       { t: 'text', text: 'printer is working.', align: 'center' },

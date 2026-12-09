@@ -8,12 +8,29 @@
  */
 import { cartTotal } from '../core/cart';
 import { newId } from '../core/ids';
-import { blankMenu, seedCategories, seedCounters, seedItems, seedOptionGroups, seedShop } from '../core/seed';
+import { blankMenu, seedCategories, seedCounters, seedItems, seedOptionGroups, seedShop, seedStock } from '../brand/seed';
 import { lastNumbers, type NumberBlock } from '../core/numbers';
 import { groupLines, issueTokens, releaseTokens, type TokenState } from '../core/slips';
 import { businessDay } from '../core/time';
 import type {
-  BaseDoc, Category, Collection, Counter, Item, OptionGroup, Order, OrderLine, OrderType, PayMethod, PrinterConfig, ShopSettings,
+  BaseDoc,
+  Category,
+  Collection,
+  Counter,
+  Expense,
+  Item,
+  LogEvent,
+  OptionGroup,
+  Order,
+  OrderLine,
+  OrderType,
+  PayMethod,
+  PrinterConfig,
+  ShopSettings,
+  StockItem,
+  StockMove,
+  LedgerEntry,
+  Party,
 } from '../core/types';
 import { getDeviceId, getNumberBlock } from './devices';
 import { openStore } from './store';
@@ -62,6 +79,7 @@ export async function startShop(kind: 'sample' | 'blank', nameEn: string, nameUr
     await db.put('categories', sample.categories, { keepTime: true });
     await db.put('optionGroups', sample.optionGroups, { keepTime: true });
     await db.put('items', sample.items, { keepTime: true });
+    await db.put('stock', seedStock(), { keepTime: true });
   } else {
     const blank = blankMenu();
     await db.put('counters', blank.counters, { keepTime: true });
@@ -147,8 +165,17 @@ export interface NewOrder {
   lines: OrderLine[];
   type: OrderType;
   table?: number;
+  staff?: string;
   pay: PayMethod;
   given?: number;
+  discount?: number;
+  discountNote?: string;
+  deliveryFee?: number;
+  customer?: { name: string; phone: string; address?: string };
+  cashier?: string;
+  /** Udhar: the customer's khata, and what they paid now (the rest goes on the khata). */
+  partyId?: string;
+  paidNow?: number;
 }
 
 /**
@@ -171,8 +198,13 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
     const c = await dayCounters(day);
     const { groups } = groupLines(input.lines, counters, shop.fridgeSlips, shop.slipMode);
     const { tokens, next } = issueTokens(groups, counters, c.tokens, c.orderNo + 1, c.block.base);
-    const total = cartTotal(input.lines);
+    const sub = cartTotal(input.lines);
+    const discount = Math.max(0, Math.min(sub, Math.round(input.discount ?? 0)));
+    const deliveryFee = input.type === 'delivery' ? Math.max(0, Math.round(input.deliveryFee ?? 0)) : 0;
+    const total = sub - discount + deliveryFee;
+    const cost = Math.round(input.lines.reduce((t, l) => t + (l.cost ?? 0) * l.qty, 0));
     const given = input.pay === 'cash' && input.given && input.given > total ? input.given : undefined;
+    const paidNow = input.pay === 'udhar' ? Math.max(0, Math.min(total, Math.round(input.paidNow ?? 0))) : 0;
     const order: Order = {
       id: newId(),
       updatedAt: now,
@@ -183,14 +215,26 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
       total,
       type: input.type,
       ...(input.type === 'eat' && input.table ? { table: input.table } : {}),
+      ...(input.staff ? { staff: input.staff } : {}),
       pay: input.pay,
       ...(given ? { given, change: given - total } : {}),
+      sub,
+      ...(discount ? { discount, ...(input.discountNote ? { discountNote: input.discountNote } : {}) } : {}),
+      ...(deliveryFee ? { deliveryFee } : {}),
+      ...(input.customer && (input.customer.phone || input.customer.name) ? { customer: input.customer } : {}),
+      ...(cost ? { cost } : {}),
+      ...(input.cashier ? { cashier: input.cashier } : {}),
+      ...(input.pay === 'udhar' && input.partyId ? { partyId: input.partyId, ...(paidNow ? { paidNow } : {}) } : {}),
       tokens,
       status: 'done',
       deviceId: await getDeviceId(),
     };
     await db.put('orders', [order]);
     await db.setMeta<DayCounters>(dayKey(day, c.block), { tokens: next, orderNo: order.number });
+    // Udhar: the unpaid part goes on the customer's khata.
+    if (order.partyId && total - paidNow > 0) {
+      await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day, partyId: order.partyId, type: 'udhar', amount: total - paidNow, orderId: order.id, orderNo: order.number, ...(input.cashier ? { by: input.cashier } : {}) } as LedgerEntry]);
+    }
     return order;
   });
 }
@@ -205,6 +249,7 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
 export function undoOrder(order: Order, printed: boolean): Promise<void> {
   return serial(async () => {
     const db = await openStore();
+    await reverseUdhar(order, printed ? 'cancel' : 'undo');
     if (printed) {
       await db.put('orders', [{ ...order, status: 'cancelled', cancelledAt: Date.now() } as Order]);
       return;
@@ -223,10 +268,80 @@ export function undoOrder(order: Order, printed: boolean): Promise<void> {
 export async function cancelOrder(order: Order): Promise<Order> {
   const o: Order = { ...order, status: 'cancelled', cancelledAt: Date.now() };
   await (await openStore()).put('orders', [o]);
+  await reverseUdhar(order, 'cancel');
   return o;
+}
+
+/** A cancelled / undone udhar order: take its udhar off the khata again. */
+async function reverseUdhar(order: Order, why: 'cancel' | 'undo'): Promise<void> {
+  if (!order.partyId) return;
+  const db = await openStore();
+  const lines = (await db.all<LedgerEntry>('ledger')).filter((e) => e.orderId === order.id && !e.deleted);
+  if (why === 'undo') {
+    await db.put('ledger', lines.map((e) => ({ ...e, deleted: true, updatedAt: Date.now() })));
+    return;
+  }
+  const owed = lines.reduce((s, e) => s + (e.type === 'udhar' ? e.amount : -e.amount), 0);
+  if (owed > 0) {
+    const now = Date.now();
+    await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day: order.day, partyId: order.partyId, type: 'paid', amount: owed, orderId: order.id, orderNo: order.number, note: `Order ${order.number} cancelled` } as LedgerEntry]);
+  }
+}
+
+/* ───────────────────────── Udhar (khata) ───────────────────────── */
+
+export async function loadKhata(): Promise<{ parties: Party[]; ledger: LedgerEntry[] }> {
+  const db = await openStore();
+  const [parties, ledger] = await Promise.all([db.all<Party>('parties'), db.all<LedgerEntry>('ledger')]);
+  return { parties: parties.filter((p) => !p.deleted).sort((a, b) => a.name.localeCompare(b.name)), ledger: ledger.filter((e) => !e.deleted).sort((a, b) => a.at - b.at) };
+}
+
+export async function saveParty(p: Party): Promise<void> {
+  await (await openStore()).put('parties', [p]);
+}
+
+export async function addLedger(e: LedgerEntry): Promise<void> {
+  await (await openStore()).put('ledger', [e]);
 }
 
 export async function ordersBetween(from: string, to: string): Promise<Order[]> {
   const list = await (await openStore()).ordersBetween<Order>(from, to);
   return list.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/* ───────────────────────── Stock, expenses, activity log ───────────────────────── */
+
+export interface StockData {
+  stock: StockItem[];
+  moves: StockMove[];
+}
+
+/** The stock list and every stock move (both stay small: a few moves a day). */
+export async function loadStock(): Promise<StockData> {
+  const db = await openStore();
+  const [stock, moves] = await Promise.all([db.all<StockItem>('stock'), db.all<StockMove>('moves')]);
+  return { stock: stock.sort((a, b) => a.group.localeCompare(b.group) || a.sort - b.sort), moves: moves.sort((a, b) => a.at - b.at) };
+}
+
+export async function saveMoves(moves: StockMove[]): Promise<void> {
+  if (moves.length) await (await openStore()).put('moves', moves);
+}
+
+export async function between<T extends BaseDoc>(col: Collection, from: string, to: string): Promise<T[]> {
+  return (await openStore()).between<T>(col, from, to);
+}
+
+export async function saveExpense(e: Expense): Promise<void> {
+  await (await openStore()).put('expenses', [e]);
+}
+
+/** Write one line to the activity log (never blocks the caller). */
+export async function log(e: Omit<LogEvent, 'id' | 'updatedAt' | 'device' | 'day'> & { day?: string }, dayStartHour = 5): Promise<void> {
+  try {
+    const at = e.at ?? Date.now();
+    const doc: LogEvent = { id: newId(), updatedAt: at, device: await getDeviceId(), day: e.day ?? businessDay(at, dayStartHour), ...e, at };
+    await (await openStore()).put('logs', [doc]);
+  } catch {
+    /* the log must never stop the shop */
+  }
 }

@@ -19,7 +19,6 @@ type Period = 'today' | 'yesterday' | 'week' | 'month' | 'range';
 export function SalesScreen() {
   const shop = useApp((s) => s.shop)!;
   const items = useApp((s) => s.items);
-  const counters = useApp((s) => s.counters);
   const lockNow = useApp((s) => s.lockNow);
   const touch = useApp((s) => s.touchOwner);
   const today = businessDay(Date.now(), shop.dayStartHour);
@@ -229,22 +228,22 @@ export function SalesScreen() {
           </div>
         )}
 
-        {Object.keys(s.byCounter).length > 0 && (
+        {s.byStaff.length > 0 && (
           <div className="panel">
             <div className="ph">
-              <b>Slips per stall</b>
-              <Ur>ہر اسٹال کے ٹوکن</Ur>
+              <b>Staff</b>
+              <Ur>کاریگر</Ur>
             </div>
             <div className="legend">
-              {counters
-                .filter((c) => s.byCounter[c.id])
-                .map((c) => (
-                  <div className="lg" key={c.id}>
-                    <Icon name="storefront" size={16} />
-                    <span className="nm">{c.name}</span>
-                    <span className="a">{s.byCounter[c.id]} slips</span>
-                  </div>
-                ))}
+              {s.byStaff.map((st) => (
+                <div className="lg" key={st.name}>
+                  <Icon name="user-circle" size={16} />
+                  <span className="nm">
+                    {st.name} · {st.customers} customer{st.customers === 1 ? '' : 's'}
+                  </span>
+                  <span className="a">{rs(st.total)}</span>
+                </div>
+              ))}
             </div>
           </div>
         )}

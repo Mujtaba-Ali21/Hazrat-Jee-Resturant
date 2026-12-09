@@ -6,16 +6,53 @@ import { useApp } from '../../state/app';
 import { useBackHandler } from './back';
 import { Icon } from './Icon';
 
-/** Urdu text (hidden when the owner switched Urdu off in Settings). */
+/** Urdu text (hidden when this device's language is English only). */
 export function Ur({ children, className = '' }: { children?: string; className?: string }) {
-  const show = useApp((s) => s.shop?.showUrdu ?? true);
+  const show = useApp((s) => s.lang !== 'en');
   if (!show || !children) return null;
   return (
     <span className={`ur ${className}`} lang="ur" dir="rtl">
-      {children}
+      {ltr(children)}
     </span>
   );
 }
+
+/**
+ * Inside Urdu (right-to-left) text, phone numbers, emails, web addresses and
+ * amounts must still read left to right: "+92 315 3380250" would otherwise come
+ * out as "3380250 315 92+". Each such run is wrapped in invisible "left-to-right
+ * isolate" marks (U+2066 … U+2069), which every browser and phone understands.
+ */
+const LTR_RUN = /(https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+|\b[\w-]+\.(?:com|pk|net|org|app)\b\S*|\+?\d[\d\s,.\-/:]*\d|Rs\.? ?\d[\d,]*)/g;
+export function ltr(text: string): string {
+  return text.replace(LTR_RUN, '\u2066$1\u2069');
+}
+
+/**
+ * A label in the device's language: English, Urdu, or both (English with Urdu under/next to it).
+ *   <L en="Stock" ur="اسٹاک" />
+ */
+export function L({ en, ur, className = '' }: { en: string; ur?: string; className?: string }) {
+  const lang = useApp((s) => s.lang);
+  if (lang === 'ur' && ur) return <span className={`ur only ${className}`} lang="ur" dir="rtl">{ltr(ur)}</span>;
+  if (lang === 'both' && ur)
+    return (
+      <span className={`bi ${className}`}>
+        <span className="en">{en}</span>
+        <span className="ur" lang="ur" dir="rtl">{ltr(ur)}</span>
+      </span>
+    );
+  return <span className={className}>{en}</span>;
+}
+
+/** Plain text in the device's language (for placeholders, toasts): Urdu in Urdu mode, else English. */
+export function useT() {
+  const lang = useApp((s) => s.lang);
+  return (en: string, ur?: string) => (lang === 'ur' && ur ? ltr(ur) : en);
+}
+
+/** Rupees, e.g. "Rs 1,250". */
+export const rs = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-US');
 
 /** An on/off switch. */
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
@@ -58,8 +95,7 @@ export function Seg<T extends string | number>({
           onClick={() => onChange(o.value)}
         >
           {o.icon && <Icon name={o.icon} size={17} fill={o.value === value} />}
-          <span>{o.label}</span>
-          {o.ur && <Ur>{o.ur}</Ur>}
+          {o.ur && typeof o.label === 'string' ? <L en={o.label} ur={o.ur} /> : <span>{o.label}</span>}
         </button>
       ))}
     </div>
@@ -237,7 +273,7 @@ export function Page({
       <header className="topnav">
         <button className="back" onClick={() => back()}>
           <Icon name="caret-left" size={20} />
-          <span>Back</span>
+          <L en="Back" ur="واپس" />
         </button>
         <div className="mid">
           <b>{title}</b>

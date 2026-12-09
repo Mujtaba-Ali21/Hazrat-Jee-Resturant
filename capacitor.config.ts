@@ -8,7 +8,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.mjttech.hazratjee',
+  appId: 'com.vyranium.hazratjee',
   appName: 'Hazrat Jee',
   webDir: 'dist',
   android: {
@@ -32,6 +32,18 @@ const config: CapacitorConfig = {
         availableDevices: 'Printers nearby',
         noDeviceFound: 'No printer found',
       },
+    },
+    // App updates over the internet (see src/data/updates.ts). Vyranium decides when –
+    // the plugin only installs bundles our own code has checked. No Capgo cloud, no stats.
+    CapacitorUpdater: {
+      autoUpdate: false,
+      updateUrl: '',
+      statsUrl: '',
+      channelUrl: '',
+      appReadyTimeout: 15000,
+      resetWhenUpdate: true,
+      autoDeleteFailed: true,
+      autoDeletePrevious: true,
     },
     CapacitorSQLite: {
       iosDatabaseLocation: 'Library/CapacitorDatabase',

@@ -19,6 +19,6 @@ createRoot(document.getElementById('root')!).render(
 
 // Website only: install the "offline helper" (service worker) so the site opens
 // without internet and can be added to the home screen. The phone apps don't need it.
-if (!isNative && import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (!import.meta.env.VITE_DEMO && !isNative && import.meta.env.PROD && 'serviceWorker' in navigator) {
   import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true })).catch(() => {});
 }

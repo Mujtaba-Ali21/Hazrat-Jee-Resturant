@@ -45,16 +45,16 @@ export function CountersEditor() {
   const [del, setDel] = useState<Counter | null>(null);
 
   const save = async (c: Counter) => {
-    if (!c.name.trim()) return say('Type the stall’s name', 'error');
+    if (!c.name.trim()) return say('Type the section’s name', 'error');
     // Tokens are plain numbers now, so the old token letter is cleared.
     await saveDocs('counters', [{ ...c, name: c.name.trim(), code: '' }]);
     setEdit(null);
   };
 
   return (
-    <Page title="Stalls" ur="اسٹال" right={<button className="addbtn sm" onClick={() => setEdit({ id: newId(), updatedAt: 0, name: '', code: '', sort: counters.length + 1 })}><Icon name="plus" size={16} /> Add</button>}>
+    <Page title="Sections" ur="سیکشن" right={<button className="addbtn sm" onClick={() => setEdit({ id: newId(), updatedAt: 0, name: '', code: '', sort: counters.length + 1 })}><Icon name="plus" size={16} /> Add</button>}>
       <p className="intro">
-        Each stall gets the slips for its own food, with its <b>own token numbers</b> (1, 2, 3…): the fries stall and the burger stall each count by
+        Each kitchen section (Kitchen, Pizza, BBQ & Rolls…) can get its own slips, with its <b>own token numbers</b> (1, 2, 3…) when Settings → Kitchen slips is “Per section”. Each counts by
         themselves. The stall’s name is printed under the number.
         Numbers start again from 1 every day at {dayStart === 0 ? '12' : dayStart > 12 ? dayStart - 12 : dayStart} {dayStart >= 12 ? 'PM' : 'AM'}.
       </p>
@@ -88,11 +88,11 @@ export function CountersEditor() {
       </div>
       <p className="hint">The order here is the order slips print in.</p>
 
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title={counters.some((c) => c.id === edit?.id) ? 'Edit stall' : 'New stall'}>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={counters.some((c) => c.id === edit?.id) ? 'Edit section' : 'New section'}>
         {edit && (
           <>
-            <Field label="Stall name" value={edit.name} onChange={(v) => setEdit({ ...edit, name: v })} placeholder="e.g. Burger stall" autoFocus />
-            <p className="hint">Printed under the token number so the customer knows which stall to go to.</p>
+            <Field label="Section name" value={edit.name} onChange={(v) => setEdit({ ...edit, name: v })} placeholder="e.g. Pizza" autoFocus />
+            <p className="hint">Printed under the token number so the customer knows where to go.</p>
             <div className="row-btns">
               {counters.some((c) => c.id === edit.id) && (
                 <button
@@ -140,7 +140,7 @@ export function CategoriesEditor() {
   const [del, setDel] = useState<Category | null>(null);
 
   return (
-    <Page title="Food groups" ur="گروپ" right={<button className="addbtn sm" onClick={() => setEdit({ id: newId(), updatedAt: 0, nameEn: '', nameUr: '', sort: categories.length + 1 })}><Icon name="plus" size={16} /> Add</button>}>
+    <Page title="Menu groups" ur="گروپ" right={<button className="addbtn sm" onClick={() => setEdit({ id: newId(), updatedAt: 0, nameEn: '', nameUr: '', sort: categories.length + 1 })}><Icon name="plus" size={16} /> Add</button>}>
       <p className="intro">The buttons along the top of the Order screen (Fries, Rolls, Drinks…).</p>
       <div className="grp-card">
         {categories.map((c, i) => (
@@ -192,7 +192,7 @@ export function CategoriesEditor() {
       <Confirm
         open={!!del}
         title={`Delete ${del?.nameEn}?`}
-        text="Its items stay on the menu (under “Other”) – move them to another group by editing them."
+        text="Its items stay on the list (under “Other”) – move them to another group by editing them."
         yes="Delete"
         danger
         onNo={() => setDel(null)}
@@ -234,7 +234,7 @@ export function OptionGroupsEditor() {
         </button>
       }
     >
-      <p className="intro">Choices appear when an item is pressed and held: masala or not, which sauces, extra cheese… Turn them on for each item in the item’s page.</p>
+      <p className="intro">Choices appear when an item is pressed and held: spice level, extra cheese, no salad… Turn them on for each item in its page.</p>
       <div className="grp-card">
         {groups.map((g) => (
           <div className="mrow" key={g.id}>

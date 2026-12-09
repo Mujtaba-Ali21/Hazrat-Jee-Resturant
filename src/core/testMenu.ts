@@ -4,7 +4,7 @@
  * check every slip mode (per order, per stall, per product).
  * Not part of the app.
  */
-import { T, item } from './seed';
+import { T, item } from './menuKit';
 import type { Category, Counter, Item, OptionGroup } from './types';
 
 export function testCounters(): Counter[] {

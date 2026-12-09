@@ -23,10 +23,10 @@ import type { QueryConstraint } from 'firebase/firestore';
 import { newShopCode, normaliseShopCode } from '../core/ids';
 import type { BaseDoc, Collection } from '../core/types';
 import { claimFreeBlock, registerDevice } from '../data/devices';
-import { openStore } from '../data/store';
+import { DATED, openStore } from '../data/store';
 import { connectFirebase, firebaseConfigured } from './firebase';
 
-const COLLECTIONS: Collection[] = ['settings', 'counters', 'categories', 'optionGroups', 'items', 'orders', 'devices'];
+const COLLECTIONS: Collection[] = ['settings', 'counters', 'categories', 'optionGroups', 'items', 'stock', 'control', 'parties', 'orders', 'moves', 'expenses', 'logs', 'ledger', 'devices'];
 const PUSH_BATCH = 400; // Firestore allows 500 writes per batch
 const PULL_PAGE = 300;
 const EVERY_MS = 3 * 60_000; // check every 3 minutes while the app is open
@@ -59,6 +59,8 @@ class SyncEngine {
   private again = false;
   private soonTimer: ReturnType<typeof setTimeout> | null = null;
   private online = true;
+  /** Newest time the server has stamped on anything we downloaded (catches a phone clock set back). */
+  serverTime = 0;
 
   /** Read the saved settings and start the timers. Call once when the app starts. */
   async init(): Promise<void> {
@@ -123,7 +125,7 @@ class SyncEngine {
     const local = await openStore();
     // This phone takes the shop's menu and settings (its own sample menu is dropped),
     // but keeps its own sales and uploads them too.
-    for (const col of COLLECTIONS) if (col !== 'orders') await local.removeLocal(col);
+    for (const col of COLLECTIONS) if (!DATED.includes(col)) await local.removeLocal(col);
     await local.markAllDirty();
     await this.save({ enabled: true, shopCode: code });
     await this.resetCursors(code);
@@ -229,6 +231,7 @@ class SyncEngine {
       }
       // Step back 1 second: a record written in the same millisecond is fetched again rather than missed.
       if (newest > cursor) await local.setMeta(cursorKey, newest - 1000);
+      if (newest > this.serverTime) this.serverTime = newest;
     }
     if (changed.length) this.onPulled(changed);
 

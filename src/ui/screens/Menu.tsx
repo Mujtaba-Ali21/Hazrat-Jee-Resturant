@@ -30,7 +30,7 @@ export function MenuScreen() {
       <header className="ptitle">
         <div className="l">
           <b>Menu</b>
-          <Ur>مینو</Ur>
+          <Ur>سروسز</Ur>
         </div>
         <div className="ptitle-r">
           {hasPin && (
@@ -49,14 +49,14 @@ export function MenuScreen() {
           <button onClick={() => open({ name: 'counters' })}>
             <Icon name="storefront" size={20} />
             <span>
-              <b>Stalls</b>
+              <b>Sections</b>
               <small>{counters.length} · own token numbers</small>
             </span>
           </button>
           <button onClick={() => open({ name: 'categories' })}>
             <Icon name="squares-four" size={20} />
             <span>
-              <b>Food groups</b>
+              <b>Groups</b>
               <small>{categories.length} groups</small>
             </span>
           </button>
@@ -111,7 +111,7 @@ export function MenuScreen() {
                           )}
                           {it.fridge && (
                             <span className="tag">
-                              <Icon name="snowflake" size={11} /> Fridge
+                              <Icon name="bag" size={11} /> Product
                             </span>
                           )}
                           {!it.available && <span className="outtag">Sold out</span>}
@@ -125,7 +125,7 @@ export function MenuScreen() {
             </div>
           </div>
         ))}
-        <p className="hint center">Switch an item off when it’s sold out for today.</p>
+        <p className="hint center">Switch an item off when it’s finished for today – it disappears from the order screen.</p>
       </div>
     </div>
   );

@@ -44,8 +44,92 @@ export function kindsAvailable(): PrinterConfig['kind'][] {
 
 /** The bytes for one slip, in text or picture mode. */
 export async function slipBytes(slip: Slip, cfg: PrinterConfig): Promise<Uint8Array> {
-  if (cfg.mode === 'image') return encodeCanvas(await drawSlip(slip, cfg.paper), cfg);
-  return encodeSlip(slip, cfg);
+  const s = withoutLogo(slip, cfg);
+  const logos = await logoCanvases(s, cfg.paper);
+  if (cfg.mode === 'image') return encodeCanvas(await drawSlip(s, cfg.paper, logos), cfg);
+  return encodeSlip(s, cfg, logos);
+}
+
+/** "Print the logo" switched off for this printer (some cheap printers print pictures as rubbish). */
+export function withoutLogo(slip: Slip, cfg: Pick<PrinterConfig, 'logo'>): Slip {
+  if (cfg.logo !== false) return slip;
+  return { ...slip, lines: slip.lines.filter((l) => l.t !== 'logo') };
+}
+
+/** How wide the logo prints: two-thirds of 80 mm paper, three-quarters of 58 mm. */
+export function logoDots(paper: 58 | 80): number {
+  return paper === 80 ? 384 : 288;
+}
+
+const logoCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * The logo as pure black-and-white dots, the width the printer needs (a multiple of 8).
+ * Colour pictures are turned into black and white with dithering, so photos still look right.
+ */
+export async function logoCanvas(src: string, paper: 58 | 80): Promise<HTMLCanvasElement | null> {
+  const key = `${paper}|${src}`;
+  const hit = logoCache.get(key);
+  if (hit) return hit;
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const w = logoDots(paper);
+    const h = Math.max(8, Math.ceil((img.naturalHeight * w) / img.naturalWidth / 8) * 8);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, Math.round((img.naturalHeight * w) / img.naturalWidth));
+    toBlackAndWhite(ctx, w, h);
+    logoCache.set(key, c);
+    return c;
+  } catch {
+    return null; // a broken picture never stops printing
+  }
+}
+
+/** Floyd–Steinberg dithering to pure black / white (keeps flat logos crisp, photos recognisable). */
+export function toBlackAndWhite(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const a = d[i * 4 + 3] / 255;
+    g[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) * a + 255 * (1 - a);
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const v = g[i] < 128 ? 0 : 255;
+      const err = g[i] - v;
+      g[i] = v;
+      if (x + 1 < w) g[i + 1] += (err * 7) / 16;
+      if (y + 1 < h) {
+        if (x > 0) g[i + w - 1] += (err * 3) / 16;
+        g[i + w] += (err * 5) / 16;
+        if (x + 1 < w) g[i + w + 1] += err / 16;
+      }
+    }
+  }
+  for (let i = 0; i < w * h; i++) {
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g[i];
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+async function logoCanvases(slip: Slip, paper: 58 | 80): Promise<Record<string, HTMLCanvasElement>> {
+  const out: Record<string, HTMLCanvasElement> = {};
+  for (const l of slip.lines) {
+    if (l.t !== 'logo' || out[l.src]) continue;
+    const c = await logoCanvas(l.src, paper);
+    if (c) out[l.src] = c;
+  }
+  return out;
 }
 
 /** Send raw printer bytes over the chosen connection. */
@@ -82,7 +166,7 @@ export async function printSlips(slips: Slip[], cfg: PrinterConfig, opts: PrintO
 
   if (cfg.kind === 'system') {
     opts.onProgress?.({ index: 0, count: slips.length, waiting: 0 });
-    return systemPrint(slipsToHtml(slips, cfg.paper), 'Token slips');
+    return systemPrint(slipsToHtml(slips.map((s) => withoutLogo(s, cfg)), cfg.paper), 'Token slips');
   }
 
   try {
@@ -106,6 +190,7 @@ function printSeconds(slip: Slip, cfg: PrinterConfig): number {
   let lines = cfg.feedLines;
   for (const l of slip.lines) {
     if (l.t === 'gap') lines += l.n;
+    else if (l.t === 'logo') lines += cfg.logo === false ? 0 : 8;
     else if (l.t === 'text') lines += l.size && l.size > 1 ? l.size : l.tall ? 2 : 1;
     else lines += 1;
   }

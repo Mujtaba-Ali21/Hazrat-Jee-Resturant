@@ -63,6 +63,31 @@ export function padRow(left: string, right: string, cols: number): string[] {
   return lines;
 }
 
+/** Break text into lines of at most `cols` characters (at spaces), each starting with `indent` spaces. */
+export function wrapText(text: string, cols: number, indent = 0): string[] {
+  const pad = ' '.repeat(indent);
+  const room = Math.max(8, cols - indent);
+  const out: string[] = [];
+  let cur = '';
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= room) cur += ' ' + w;
+    else {
+      out.push(cur);
+      cur = w;
+    }
+    while (cur.length > room) {
+      out.push(cur.slice(0, room));
+      cur = cur.slice(room);
+    }
+  }
+  if (cur) out.push(cur);
+  return out.map((l) => pad + l);
+}
+
+/** Logo pictures, ready to print: black-and-white canvases keyed by their src (see printer.ts). */
+export type LogoCanvases = Record<string, HTMLCanvasElement>;
+
 function newEncoder(cfg: Pick<PrinterConfig, 'paper'>) {
   return new ReceiptPrinterEncoder({
     language: 'esc-pos',
@@ -74,17 +99,28 @@ function newEncoder(cfg: Pick<PrinterConfig, 'paper'>) {
 }
 
 /** The bytes for one slip, ending with paper feed and a cut command. */
-export function encodeSlip(slip: Slip, cfg: Pick<PrinterConfig, 'paper' | 'feedLines'>): Uint8Array {
+export function encodeSlip(slip: Slip, cfg: Pick<PrinterConfig, 'paper' | 'feedLines'>, logos: LogoCanvases = {}): Uint8Array {
   const cols = columnsFor(cfg.paper);
   const e = newEncoder(cfg).initialize();
 
-  for (const line of slip.lines) writeLine(e, line, cols);
+  for (const line of slip.lines) {
+    if (line.t === 'logo') {
+      const c = logos[line.src];
+      if (c) {
+        e.align('center');
+        e.image(c, c.width, c.height, 'threshold', 128);
+        e.align('left');
+      }
+      continue;
+    }
+    writeLine(e, line, cols, cfg.paper);
+  }
 
   finish(e, cfg.feedLines);
   return e.encode();
 }
 
-function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number) {
+function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number, paper: 58 | 80) {
   switch (l.t) {
     case 'text': {
       const text = toPrintable(l.text);
@@ -93,7 +129,8 @@ function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number) {
       if (l.size && l.size > 1) e.size(l.size, l.size);
       else if (l.tall) e.size(1, 2);
       if (l.bold) e.bold(true);
-      e.line(text);
+      if (l.wrap) for (const w of wrapText(text, l.small ? smallColumnsFor(paper) : cols, l.indent ?? 0)) e.line(w);
+      else e.line(text);
       if (l.bold) e.bold(false);
       if ((l.size && l.size > 1) || l.tall) e.size(1, 1);
       if (l.small) e.size('normal');
@@ -102,7 +139,9 @@ function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number) {
     }
     case 'row': {
       if (l.bold) e.bold(true);
+      if (l.tall) e.size(1, 2);
       for (const s of padRow(toPrintable(l.left), toPrintable(l.right), cols)) e.line(s);
+      if (l.tall) e.size(1, 1);
       if (l.bold) e.bold(false);
       break;
     }
@@ -111,6 +150,8 @@ function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number) {
       break;
     case 'gap':
       e.newline(l.n);
+      break;
+    case 'logo':
       break;
   }
 }

@@ -1,4 +1,4 @@
-// Firestore security rules for the Hazrat Jee app.
+// Firestore security rules for the Crispy Bite POS (Vyranium).
 // Paste this into: Firebase console → Firestore Database → Rules → Publish.
 //
 // How the data is protected:
@@ -15,18 +15,26 @@ service cloud.firestore {
 
       allow create: if signedIn() && validCode(shopCode) && validCol(col)
         && request.resource.data.id == docId
-        && request.resource.data.updatedAt is int;
+        && request.resource.data.updatedAt is int
+        && controlOk(col);
 
       allow update: if signedIn() && validCode(shopCode) && validCol(col)
         && request.resource.data.id == docId
         && request.resource.data.updatedAt is int
-        && request.resource.data.updatedAt >= resource.data.updatedAt;
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && controlOk(col)
+        // Vyranium control: only a NEWER licence code can replace the one online.
+        && (col != 'control' || request.resource.data.i >= resource.data.i);
 
       // Records are never really deleted (they get "deleted: true" instead).
       allow delete: if false;
     }
   }
 
+  // The control record holds one signed Vyranium code (the app checks the signature).
+  function controlOk(col) {
+    return col != 'control' || (request.resource.data.code is string && request.resource.data.code.size() < 4000 && request.resource.data.i is int);
+  }
   function signedIn() {
     return request.auth != null;
   }
@@ -34,6 +42,7 @@ service cloud.firestore {
     return code.size() == 19;
   }
   function validCol(col) {
-    return col in ['settings', 'categories', 'counters', 'optionGroups', 'items', 'orders', 'devices'];
+    return col in ['settings', 'categories', 'counters', 'optionGroups', 'items', 'orders', 'devices',
+                   'stock', 'moves', 'expenses', 'logs', 'control', 'parties', 'ledger'];
   }
 }

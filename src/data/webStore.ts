@@ -6,6 +6,7 @@
  * We ask the browser to keep it ("persistent storage"), and the online backup /
  * backup file protect against loss. The phone apps use SQLite, which isn't cleared.
  */
+import { BRAND } from '../brand';
 import Dexie, { type Table } from 'dexie';
 import type { BaseDoc, Collection } from '../core/types';
 import { dayOf, type DirtyDoc, type Store } from './store';
@@ -25,13 +26,18 @@ class PosDb extends Dexie {
   photos!: Table<{ id: string; blob: Blob }, string>;
 
   constructor() {
-    super('hazratjeepos');
+    super(BRAND.db);
     this.version(1).stores({
       docs: '[col+id], [col+day], dirty',
       meta: 'key',
       photos: 'id',
     });
   }
+}
+
+async function rangeOf<T extends BaseDoc>(col: Collection, from: string, to: string): Promise<T[]> {
+  const rows = await webDb.docs.where('[col+day]').between([col, from], [col, to], true, true).toArray();
+  return rows.map((r) => r.data as T).filter((d) => !d.deleted);
 }
 
 export const webDb = new PosDb();
@@ -69,8 +75,10 @@ export async function createWebStore(): Promise<Store> {
     },
 
     async ordersBetween<T extends BaseDoc>(from: string, to: string) {
-      const rows = await webDb.docs.where('[col+day]').between(['orders', from], ['orders', to], true, true).toArray();
-      return rows.map((r) => r.data as T).filter((d) => !d.deleted);
+      return rangeOf<T>('orders', from, to);
+    },
+    async between<T extends BaseDoc>(col: Collection, from: string, to: string) {
+      return rangeOf<T>(col, from, to);
     },
 
     async dirty(limit) {

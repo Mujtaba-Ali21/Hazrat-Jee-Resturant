@@ -27,7 +27,14 @@ export type Collection =
   | 'optionGroups'
   | 'items'
   | 'orders'
-  | 'devices';
+  | 'devices'
+  | 'stock'
+  | 'moves'
+  | 'expenses'
+  | 'logs'
+  | 'control'
+  | 'parties'
+  | 'ledger';
 
 /* ───────────────────────────── Menu ───────────────────────────── */
 
@@ -58,6 +65,8 @@ export interface Size {
   nameEn: string;
   nameUr: string;
   price: number;
+  /** What one of this size uses from stock (inventory). Empty = not tracked. */
+  recipe?: RecipeLine[];
 }
 
 /** One choice inside an option group: "Mayo", "Extra cheese (+80)"… */
@@ -67,6 +76,8 @@ export interface OptionChoice {
   nameUr: string;
   /** Extra price added to the item (0 for free sauces). */
   price: number;
+  /** What this extra uses from stock (extra cheese → 40 g cheese). */
+  recipe?: RecipeLine[];
 }
 
 /**
@@ -104,7 +115,46 @@ export interface Item extends BaseDoc {
   photoId?: ID;
   /** Built-in drawing used when there is no photo (sample menu items). */
   art?: string;
+  /**
+   * A deal / combo made of other menu items ("Zinger + drink"). Its stock use and
+   * cost come from these parts' recipes, so deals show their real profit.
+   */
+  parts?: DealPart[];
+  /**
+   * What's inside, in the menu card's words ("Tikka Ran, 8 Chapati, 1 Liter Cold").
+   * Shown under the name and printed on the kitchen slip so the cook knows what to make.
+   */
+  desc?: string;
+  /**
+   * Day menu (ShopSettings.shifts): 'day' = only in the day (biryani), 'both' = day and evening
+   * (cold drinks, raita), empty / 'night' = the evening's full menu only.
+   */
+  shift?: Shift | 'both';
   sort: number;
+}
+
+/** The day menu (biryani, pulao, halwa puri…) and the evening menu (the full menu). */
+export type Shift = 'day' | 'night';
+
+export interface ShiftSettings {
+  /** Use two menus at all. Off = everything always shows. */
+  on: boolean;
+  /** Switch by the clock: the day menu from `dayFrom` to `dayTo` (hours, 24h). */
+  auto: boolean;
+  dayFrom: number;
+  dayTo: number;
+  /** Only the owner (PIN) can switch by hand. */
+  lock: boolean;
+  /** What the day menu is called on the switch ("Day", "Biryani"…). */
+  dayName?: string;
+  dayNameUr?: string;
+}
+
+export interface DealPart {
+  itemId: ID;
+  /** Which size of that item ('' = its first size). */
+  sizeId: ID;
+  qty: number;
 }
 
 /* ───────────────────────────── Shop settings ───────────────────────────── */
@@ -116,7 +166,7 @@ export interface PinRecord {
   rounds: number;
 }
 
-export type PayMethod = 'cash' | 'jazzcash' | 'easypaisa' | 'card';
+export type PayMethod = 'cash' | 'jazzcash' | 'easypaisa' | 'card' | 'udhar';
 
 /** Settings that belong to the shop (copied to the online backup). */
 export interface ShopSettings extends BaseDoc {
@@ -135,13 +185,15 @@ export interface ShopSettings extends BaseDoc {
   fridgeSlips: boolean;
   /**
    * How an order is split into slips for the kitchen / stalls:
-   *   'order'   – one kitchen slip with everything; the token is the order number (Hazrat Jee)
+   *   'order'   – one turn slip with everything; the token is the customer's queue number (the salon)
    *   'stall'   – one slip per stall (counter), each with that stall's own token
    *   'product' – one slip per product, each with its stall's token
    */
   slipMode: SlipMode;
-  /** Number of tables for "Eat here" (0 = don't ask for a table). */
+  /** Number of tables for "Eat here" (0 = don't ask for a table). Not used by the salon. */
   tables: number;
+  /** The salon's staff (stylists / barbers). The order screen asks who did the work; sales show each one's total. */
+  staff: string[];
   /** Printed at the top of the customer bill (address, phone…). One line per line. */
   billHeader: string;
   /** Printed at the bottom of the customer bill ("Shukriya! Phir zaroor aaiye."). */
@@ -151,11 +203,29 @@ export interface ShopSettings extends BaseDoc {
   /** Payment methods offered at checkout. */
   payMethods: PayMethod[];
   pin: PinRecord | null;
+  /** Usual delivery charge (0 = free delivery). */
+  deliveryFee?: number;
+  /** Language of the screens for new devices: English, Urdu, or both (each device can change it). */
+  lang?: Lang;
+  /** Expense types offered (rent, salaries…). */
+  expenseCats?: string[];
+  /** Day menu / evening menu (see Item.shift). */
+  shifts?: ShiftSettings;
+  /**
+   * Logo printed at the top of bills: a black-and-white PNG as a data URL, 'brand' = the
+   * logo that comes with the app, '' = no logo. Each printer can still switch it off.
+   */
+  slipLogo?: string;
+  /** Allow udhar (pay later) at checkout. */
+  udhar?: boolean;
 }
+
+export type Lang = 'en' | 'ur' | 'both';
 
 /* ───────────────────────────── Orders ───────────────────────────── */
 
-export type OrderType = 'parcel' | 'eat';
+/** 'parcel' = Takeaway, 'eat' = Dine-in (with a table), 'delivery' = home delivery. */
+export type OrderType = 'parcel' | 'eat' | 'delivery';
 
 export type SlipMode = 'order' | 'stall' | 'product';
 
@@ -189,6 +259,10 @@ export interface OrderLine {
   qty: number;
   counterId: ID;
   fridge: boolean;
+  /** Stock used by ONE piece, copied in at the time of sale (inventory). */
+  use?: Record<ID, number>;
+  /** Cost of ONE piece in rupees (from the stock prices at the time of sale). */
+  cost?: number;
 }
 
 /** A slip that was printed for one product, with the token it got. */
@@ -216,10 +290,27 @@ export interface Order extends BaseDoc {
   type: OrderType;
   /** Table number for "Eat here" orders (when the shop uses tables). */
   table?: number;
+  /** Who did the work (one of ShopSettings.staff), for the bill and the staff totals. */
+  staff?: string;
   pay: PayMethod;
   /** Cash the customer handed over (cash only). */
   given?: number;
   change?: number;
+  /** Items before discount and delivery charge. total = sub − discount + deliveryFee. */
+  sub?: number;
+  discount?: number;
+  discountNote?: string;
+  deliveryFee?: number;
+  /** Delivery / regular customer. */
+  customer?: { name: string; phone: string; address?: string };
+  /** Udhar: the customer's khata (Party id). The order is a sale, but the money comes later. */
+  partyId?: ID;
+  /** Udhar with part paid now: how much was paid at the counter (the rest goes on the khata). */
+  paidNow?: number;
+  /** Cost of everything sold (rupees, from stock prices at the time of sale). */
+  cost?: number;
+  /** Who took the order (cashier name on this device). */
+  cashier?: string;
   /** One token per product slip. Empty when the order had only fridge items. */
   tokens: IssuedToken[];
   status: 'done' | 'cancelled';
@@ -237,6 +328,140 @@ export interface DeviceDoc extends BaseDoc {
   /** Token numbers on this device start after this: 0 → 1, 2, 3…; 500 → 501, 502… */
   numberBase: number;
   lastSeen: number;
+  /** For Vyranium's dashboard: app version, licence and today's totals (sent with sync). */
+  appVersion?: string;
+  lic?: { id?: string; until?: string; kind: string; i?: number };
+  today?: { day: string; sales: number; orders: number };
+}
+
+/* ───────────────────────────── Stock (inventory) ───────────────────────────── */
+
+/**
+ * Units: stock is counted and bought in its unit (kg, litre, piece, dozen).
+ * Recipes use the same unit with decimals; screens show kg as g and L as ml.
+ */
+export type StockUnit = 'kg' | 'L' | 'pcs' | 'dozen' | 'pack';
+
+/** One line of a recipe: how much of a stock item one piece uses. */
+export interface RecipeLine {
+  stockId: ID;
+  qty: number;
+}
+
+export interface StockItem extends BaseDoc {
+  nameEn: string;
+  nameUr: string;
+  unit: StockUnit;
+  /** Group on the stock screen: Meat, Bakery, Dairy, Vegetables, Oil & spices, Drinks, Packaging, Gas & fuel, Other. */
+  group: string;
+  /** Warn when stock falls to this level. */
+  par: number;
+  /** Price per unit before the first purchase is entered. */
+  costHint: number;
+  /**
+   * Made in the shop from other stock (chai pot, chana pot, paratha dough, sauces):
+   * one batch makes `yield` units and uses `recipe`.
+   */
+  batch?: { yield: number; recipe: RecipeLine[] };
+  /** How often it should be counted (on the Count screen). */
+  count: 'daily' | 'weekly' | 'monthly';
+  sort: number;
+}
+
+/**
+ * Everything that changes stock, except sales (sales use the recipe copied
+ * into each order line). Moves are never edited – a mistake gets a new move.
+ *   buy   – bought from a supplier: qty in, cost = rupees paid for all of it
+ *   waste – thrown away / spoiled / staff meal: qty out
+ *   count – counted on the shelf: qty = what was really there (the difference is shown as loss/gain)
+ *   make  – a batch was cooked: this item +qty, its recipe's items −(their share)
+ *   used  – taken out for something else (manual): qty out
+ */
+export interface StockMove extends BaseDoc {
+  at: number;
+  day: string;
+  stockId: ID;
+  type: 'buy' | 'waste' | 'count' | 'make' | 'used';
+  /** buy/make: amount in; waste/used: amount out (positive); count: amount counted. For a batch's ingredients: negative. */
+  qty: number;
+  /** buy: total rupees paid. */
+  cost?: number;
+  supplier?: string;
+  /** count: what the app expected (to show the difference later). */
+  expected?: number;
+  /** Why (waste: spoiled, dropped, staff meal…). */
+  note?: string;
+  /** Moves made together (one batch, one purchase bill) share this id. */
+  group?: ID;
+  by?: string;
+}
+
+/** Money spent that isn't stock: rent, salaries, electricity, gas bill, repairs… */
+export interface Expense extends BaseDoc {
+  at: number;
+  day: string;
+  cat: string;
+  amount: number;
+  note?: string;
+  pay: PayMethod;
+  by?: string;
+}
+
+/** The activity log: everything that happened, with time, device and person. */
+export interface LogEvent extends BaseDoc {
+  at: number;
+  day: string;
+  kind: 'order' | 'cancel' | 'undo' | 'stock' | 'expense' | 'price' | 'menu' | 'settings' | 'licence' | 'login' | 'print' | 'sync' | 'day';
+  text: string;
+  detail?: string;
+  amount?: number;
+  by?: string;
+  device: string;
+}
+
+/* ───────────────────────────── Udhar (khata) ───────────────────────────── */
+
+/**
+ * Someone with a khata: a customer who takes udhar, or a supplier who gives
+ * stock on udhar. The balance is worked out from the ledger, never stored.
+ */
+export interface Party extends BaseDoc {
+  kind: 'customer' | 'supplier';
+  name: string;
+  phone?: string;
+  note?: string;
+  /** Stop new udhar above this (0 = no limit). Customers only. */
+  limit?: number;
+}
+
+/**
+ * One line in a khata.
+ *   udhar – customer: took food without paying; supplier: gave stock, not paid yet
+ *   paid  – customer paid back; we paid the supplier
+ * amount is always positive. Balance = udhar − paid.
+ */
+export interface LedgerEntry extends BaseDoc {
+  at: number;
+  day: string;
+  partyId: ID;
+  type: 'udhar' | 'paid';
+  amount: number;
+  /** How the money moved (paid entries). */
+  pay?: Exclude<PayMethod, 'udhar'>;
+  orderId?: ID;
+  orderNo?: number;
+  /** Purchase (stock moves group) that was bought on udhar. */
+  moveGroup?: ID;
+  note?: string;
+  by?: string;
+}
+
+/** Vyranium control: the shop's newest licence code, shared with every linked device. */
+export interface ControlDoc extends BaseDoc {
+  /** 'licence' = the newest licence code; 'update' = the newest app update notice. */
+  id: 'licence' | 'update';
+  code: string;
+  i: number;
 }
 
 /* ───────────────────────────── This phone only ───────────────────────────── */
@@ -278,4 +503,8 @@ export interface PrinterConfig {
    *           print strange characters or nothing at all with text)
    */
   mode: 'text' | 'image';
+  /** Print the shop's logo at the top of bills (some cheap printers can't print pictures). Default on. */
+  logo?: boolean;
+  /** Compact slips: less blank space, smaller extras (saves paper). Default on. */
+  compact?: boolean;
 }

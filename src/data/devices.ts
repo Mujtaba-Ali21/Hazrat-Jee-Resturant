@@ -83,3 +83,20 @@ export async function claimFreeBlock(): Promise<number> {
   await registerDevice({ force: true });
   return base;
 }
+
+/**
+ * For Vyranium's dashboard: this device's app version, licence and today's totals,
+ * written into its device record (synced). At most every 15 minutes, or when the
+ * licence changes, so it costs almost nothing.
+ */
+export async function heartbeat(info: Pick<DeviceDoc, 'appVersion' | 'lic' | 'today'>): Promise<void> {
+  const db = await openStore();
+  const id = await getDeviceId();
+  const old = await db.get<DeviceDoc>('devices', id);
+  if (!old) return; // registerDevice() makes the record when sync is switched on
+  const now = Date.now();
+  const licChanged = JSON.stringify(old.lic ?? null) !== JSON.stringify(info.lic ?? null);
+  if (!licChanged && now - (old.lastSeen ?? 0) < 15 * 60_000) return;
+  const doc: DeviceDoc = { ...old, ...info, lastSeen: now, updatedAt: now };
+  await db.put('devices', [doc]);
+}

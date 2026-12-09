@@ -5,6 +5,7 @@
  * photos – into one .json file that the owner can keep on Google Drive,
  * WhatsApp to himself, or copy to a new phone. "Restore" reads it back.
  */
+import { BRAND } from '../brand';
 import type { BaseDoc, Collection, Item } from '../core/types';
 import { ymd } from '../core/time';
 import { shareTextFile } from '../platform/device';
@@ -14,7 +15,7 @@ import { openStore } from './store';
 const COLLECTIONS: Collection[] = ['settings', 'categories', 'counters', 'optionGroups', 'items', 'orders'];
 
 interface BackupFile {
-  app: 'hazrat-jee-pos';
+  app: string;
   version: 1;
   exportedAt: number;
   docs: Partial<Record<Collection, BaseDoc[]>>;
@@ -37,7 +38,7 @@ export async function saveBackupFile(shopName: string): Promise<void> {
       if (b64) photos[it.photoId] = b64;
     }
   }
-  const file: BackupFile = { app: 'hazrat-jee-pos', version: 1, exportedAt: Date.now(), docs, photos };
+  const file: BackupFile = { app: BRAND.backupApp, version: 1, exportedAt: Date.now(), docs, photos };
   const safeName = shopName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'shop';
   await shareTextFile(`${safeName}-backup-${ymd(new Date())}.json`, JSON.stringify(file));
   await db.setMeta('lastBackupAt', Date.now());
@@ -55,7 +56,7 @@ export async function restoreBackupFile(file: File): Promise<{ orders: number; i
   } catch {
     throw new Error('This is not a backup file.');
   }
-  if (data?.app !== 'hazrat-jee-pos' || !data.docs) throw new Error('This is not a backup file from this app.');
+  if (![BRAND.backupApp, 'sonu-salon-pos', 'hazrat-jee-pos'].includes(data?.app) || !data.docs) throw new Error('This is not a backup file from this app.');
 
   const db = await openStore();
   for (const col of COLLECTIONS) {

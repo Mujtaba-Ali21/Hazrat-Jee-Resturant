@@ -4,8 +4,9 @@
  * Forgot PIN: the owner calls the developer, who tells him the reset code
  * from src/config/developer.ts (PIN_RESET_CODE). Typing it lets him set a new PIN.
  */
+import { LICENCE } from '../../config/licence';
+import { checkPinReset, loadLicence } from '../../data/licence';
 import { useEffect, useState } from 'react';
-import { PIN_RESET_CODE } from '../../config/developer';
 import { checkPin, makePin, validPin } from '../../core/pin';
 import { buzz } from '../../platform/device';
 import { useApp } from '../../state/app';
@@ -155,14 +156,15 @@ function ForgotSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     <Sheet open={open} onClose={close} title={ok ? 'Choose a new PIN' : 'Forgot PIN'} tall={ok}>
       {!ok ? (
         <>
-          <p className="muted">Call the app's developer and ask for the reset code. Type it here to choose a new PIN.</p>
-          <Field label="Reset code" value={code} onChange={setCode} placeholder="XXX-0000-XXXXX" autoFocus />
+          <p className="muted">WhatsApp Vyranium (<bdi dir="ltr">{LICENCE.contact.phone}</bdi>) for a PIN reset code. Paste it here to choose a new PIN. It works for 48 hours.</p>
+          <Field label="Reset code" value={code} onChange={setCode} placeholder="VYR1.…" autoFocus />
           {err && <p className="err">{err}</p>}
           <button
             className="btn primary block"
-            onClick={() => {
-              if (code.trim().toUpperCase() === PIN_RESET_CODE.toUpperCase()) setOk(true);
-              else setErr('That code is not right.');
+            onClick={async () => {
+              const st = useApp.getState().licState ?? (await loadLicence());
+              if (await checkPinReset(st, code)) setOk(true);
+              else setErr('That code is not right, has expired, or is for another shop.');
             }}
           >
             Continue

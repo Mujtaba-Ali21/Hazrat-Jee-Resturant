@@ -4,7 +4,7 @@
  * printer installed on a computer). One slip per page.
  */
 import type { Slip, SlipLine } from '../core/slips';
-import { columnsFor, padRow, smallColumnsFor } from './encode';
+import { columnsFor, padRow, smallColumnsFor, wrapText } from './encode';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -26,6 +26,7 @@ export function slipsToHtml(slips: Slip[], paper: 58 | 80): string {
   .x2 { font-size: ${((widthMm / cols / 0.6) * 2).toFixed(2)}mm; }
   .x3 { font-size: ${((widthMm / cols / 0.6) * 3).toFixed(2)}mm; line-height: 1.1; }
   .sm { font-size: ${(widthMm / smallColumnsFor(paper) / 0.6).toFixed(2)}mm; }
+  .logo { text-align: center; padding: 1mm 0 2mm; } .logo img { width: ${paper === 80 ? 48 : 36}mm; image-rendering: pixelated; }
 </style></head><body>${pages}</body></html>`;
 }
 
@@ -36,13 +37,16 @@ function lineHtml(l: SlipLine, cols: number, paper: 58 | 80): string {
       const cls = ['l', l.bold && 'b', l.align === 'center' && 'c', l.align === 'right' && 'r', l.tall && 'tall', l.size === 2 && 'x2', l.size === 3 && 'x3', l.small && 'sm']
         .filter(Boolean)
         .join(' ');
+      if (l.wrap) return wrapText(l.text, l.small ? smallColumnsFor(paper) : cols, l.indent ?? 0).map((w) => `<div class="${cls}">${esc(w)}</div>`).join('');
       return `<div class="${cls}">${esc(l.text) || '&nbsp;'}</div>`;
     }
     case 'row':
-      return padRow(l.left, l.right, cols).map((r) => `<div class="l${l.bold ? ' b' : ''}">${esc(r)}</div>`).join('');
+      return padRow(l.left, l.right, cols).map((r) => `<div class="l${l.bold ? ' b' : ''}${l.tall ? ' tall' : ''}">${esc(r)}</div>`).join('');
     case 'rule':
       return `<div class="l">${'-'.repeat(cols)}</div>`;
     case 'gap':
       return '<div class="l">&nbsp;</div>'.repeat(l.n);
+    case 'logo':
+      return `<div class="logo"><img src="${esc(l.src)}" alt=""></div>`;
   }
 }

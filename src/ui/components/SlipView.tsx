@@ -3,7 +3,7 @@
  * (same lines, same widths – see core/slips.ts).
  */
 import type { Slip, SlipLine } from '../../core/slips';
-import { columnsFor, padRow, smallColumnsFor } from '../../printing/encode';
+import { columnsFor, padRow, smallColumnsFor, wrapText } from '../../printing/encode';
 
 /** Caption above a slip on screen, matching what's printed on it. */
 export function slipCaption(slips: Slip[], i: number): string {
@@ -21,25 +21,26 @@ export function SlipView({ slip, paper = 58 }: { slip: Slip; paper?: 58 | 80 }) 
   return (
     <div className={`slip p${paper}`} style={{ ['--cols' as string]: cols, ['--scols' as string]: smallColumnsFor(paper) }}>
       {slip.lines.map((l, i) => (
-        <SlipRow key={i} l={l} cols={cols} />
+        <SlipRow key={i} l={l} cols={cols} paper={paper} />
       ))}
     </div>
   );
 }
 
-function SlipRow({ l, cols }: { l: SlipLine; cols: number }) {
+function SlipRow({ l, cols, paper }: { l: SlipLine; cols: number; paper: 58 | 80 }) {
   switch (l.t) {
     case 'text': {
       const cls = ['sl', l.bold && 'b', l.align === 'center' && 'c', l.align === 'right' && 'r', l.tall && 'tall', l.size === 2 && 'x2', l.size === 3 && 'x3', l.small && 'sm']
         .filter(Boolean)
         .join(' ');
+      if (l.wrap) return <>{wrapText(l.text, l.small ? smallColumnsFor(paper) : cols, l.indent ?? 0).map((w, i) => <div key={i} className={cls}>{w}</div>)}</>;
       return <div className={cls}>{l.text || ' '}</div>;
     }
     case 'row':
       return (
         <>
           {padRow(l.left, l.right, cols).map((r, i) => (
-            <div key={i} className={`sl ${l.bold ? 'b' : ''}`}>
+            <div key={i} className={`sl ${l.bold ? 'b' : ''} ${l.tall ? 'tall' : ''}`}>
               {r}
             </div>
           ))}
@@ -47,6 +48,12 @@ function SlipRow({ l, cols }: { l: SlipLine; cols: number }) {
       );
     case 'rule':
       return <div className="sl dash">{'-'.repeat(cols)}</div>;
+    case 'logo':
+      return (
+        <div className="sl-logo">
+          <img src={l.src} alt="" />
+        </div>
+      );
     case 'gap':
       return (
         <>

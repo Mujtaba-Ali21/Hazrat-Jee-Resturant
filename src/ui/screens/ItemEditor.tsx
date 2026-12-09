@@ -12,8 +12,40 @@ import { Field, Page, Section, Switch, Ur, Row } from '../components/bits';
 import { FoodArt, FoodImage } from '../components/Food';
 import { Icon } from '../components/Icon';
 import { Confirm, Sheet } from '../components/Sheet';
+import { RecipeEditor } from './Stock';
+import type { DealPart } from '../../core/types';
+
+function DealParts({ value, onChange }: { value: DealPart[]; onChange: (v: DealPart[]) => void }) {
+  const items = useApp((s) => s.items);
+  const costs = useApp((s) => s.costs);
+  const set = (i: number, p: Partial<DealPart>) => onChange(value.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  const all = items.filter((i) => !i.parts?.length);
+  return (
+    <div className="recipe">
+      {value.map((p, i) => {
+        const it = items.find((x) => x.id === p.itemId);
+        const size = it?.sizes.find((z) => z.id === p.sizeId) ?? it?.sizes[0];
+        const cost = (size?.recipe ?? []).reduce((a, r) => a + r.qty * (costs[r.stockId] ?? 0), 0) * p.qty;
+        return (
+          <div key={i} className="rrow">
+            <select className="input" value={`${p.itemId}|${p.sizeId}`} onChange={(e) => { const [itemId, sizeId] = e.target.value.split('|'); set(i, { itemId, sizeId }); }}>
+              <option value="|">Choose…</option>
+              {all.flatMap((x) => x.sizes.map((z) => <option key={`${x.id}|${z.id}`} value={`${x.id}|${z.id}`}>{x.nameEn}{z.nameEn ? ` (${z.nameEn})` : ''}</option>))}
+            </select>
+            <input className="input q" inputMode="numeric" value={p.qty} onChange={(e) => set(i, { qty: parseInt(e.target.value) || 1 })} aria-label="How many" />
+            <span className="muted small c">Rs {Math.round(cost)}</span>
+            <button className="iconbtn" onClick={() => onChange(value.filter((_, k) => k !== i))} aria-label="Remove"><Icon name="x" size={16} /></button>
+          </div>
+        );
+      })}
+      <div className="rfoot"><button className="btn2 sm" onClick={() => onChange([...value, { itemId: '', sizeId: '', qty: 1 }])}><Icon name="plus" size={15} /> Add an item</button></div>
+    </div>
+  );
+}
 
 export function ItemEditor({ id }: { id?: string }) {
+  const inv = useApp((s) => !!s.licence.features.inv);
+  const costs = useApp((s) => s.costs);
   const items = useApp((s) => s.items);
   const categories = useApp((s) => s.categories);
   const counters = useApp((s) => s.counters);
@@ -71,11 +103,12 @@ export function ItemEditor({ id }: { id?: string }) {
     if (!sizes.length || sizes.some((s) => !(s.price > 0))) return setError('Every size needs a price.');
     if (sizes.length > 1 && sizes.filter((s) => !s.nameEn).length && new Set(sizes.map((s) => s.price)).size < sizes.length)
       return setError('Two sizes have the same price – give them names (like Small / Large).');
-    if (!counters.some((c) => c.id === d.counterId)) return setError('Choose which stall makes it.');
+    if (!counters.some((c) => c.id === d.counterId)) return setError('Choose its section.');
     setBusy(true);
     // Keep only defaults that belong to the item's choice groups.
     const allowed = new Set(groups.filter((g) => d.optionGroupIds.includes(g.id)).flatMap((g) => g.choices.map((c) => c.id)));
-    await saveDocs('items', [{ ...d, nameEn: d.nameEn.trim(), nameUr: d.nameUr.trim(), sizes, defaultChoiceIds: d.defaultChoiceIds.filter((c) => allowed.has(c)) }]);
+    const parts = d.parts?.filter((p) => p.itemId);
+    await saveDocs('items', [{ ...d, parts: parts?.length ? parts : undefined, nameEn: d.nameEn.trim(), nameUr: d.nameUr.trim(), sizes, defaultChoiceIds: d.defaultChoiceIds.filter((c) => allowed.has(c)) }]);
     // A replaced photo is deleted from the phone.
     if (original?.photoId && original.photoId !== d.photoId) await deletePhoto(original.photoId);
     say(original ? 'Saved' : 'Item added');
@@ -172,9 +205,35 @@ export function ItemEditor({ id }: { id?: string }) {
           <p className="hint">For fries sold by price (Rs 50, Rs 100…) leave the size names empty – the buttons will show the prices.</p>
         </div>
 
+        {inv && (
+          <div className="fl">
+            <span className="lab">
+              <span>{d.parts?.length ? 'Deal contents' : 'Recipe – stock used by one'}</span>
+              <Ur>{d.parts?.length ? 'ڈیل میں کیا ہے' : 'ریسیپی'}</Ur>
+            </span>
+            {d.parts?.length ? (
+              <DealParts value={d.parts} onChange={(parts) => set({ parts })} />
+            ) : (
+              d.sizes.map((z, i) => {
+                const price = Number(prices[i] || 0);
+                const cost = (z.recipe ?? []).reduce((a, r) => a + r.qty * (costs[r.stockId] ?? 0), 0);
+                return (
+                  <div key={z.id} className="size-recipe">
+                    <RecipeEditor title={`${z.nameEn || (d.sizes.length > 1 ? `Size ${i + 1}` : 'One piece')}${price && cost ? ` · profit Rs ${Math.round(price - cost)} (${Math.round(((price - cost) / price) * 100)}%)` : ''}`} value={z.recipe ?? []} onChange={(recipe) => setSize(i, { recipe })} />
+                  </div>
+                );
+              })
+            )}
+            <button className="addsize" onClick={() => set({ parts: d.parts?.length ? undefined : [{ itemId: '', sizeId: '', qty: 1 }] })}>
+              <Icon name={d.parts?.length ? 'x' : 'plus'} size={16} /> {d.parts?.length ? 'Not a deal (use a recipe)' : 'This is a deal made of other items'}
+            </button>
+            <p className="hint">Sales take this out of stock by themselves, and Insights shows each item’s profit. Amounts of kg / litre items are in grams / ml.</p>
+          </div>
+        )}
+
         <div className="fl">
           <span className="lab">
-            <span>Food group</span>
+            <span>Group</span>
             <Ur>گروپ</Ur>
           </span>
           <div className="minichips">
@@ -189,7 +248,7 @@ export function ItemEditor({ id }: { id?: string }) {
 
         <div className="fl">
           <span className="lab">
-            <span>Made at which stall</span>
+            <span>Section</span>
             <Ur>کس اسٹال پر</Ur>
           </span>
           <div className="minichips">
@@ -200,7 +259,7 @@ export function ItemEditor({ id }: { id?: string }) {
               </button>
             ))}
           </div>
-          <p className="hint">This item’s slip goes to this stall and gets that stall’s next token number.</p>
+          <p className="hint">Used when Settings → Kitchen slips is “Per section”: the slip goes to this section with its next token number.</p>
         </div>
 
         {groups.length > 0 && (
@@ -241,8 +300,8 @@ export function ItemEditor({ id }: { id?: string }) {
         )}
 
         <Section title="More">
-          <Row title="Fridge item" ur="فرج" hint="Cold drinks, ice cream: handed over at the counter. Listed on the slip with the total instead of getting a slip of its own (see Settings).">
-            <Switch on={d.fridge} onChange={(v) => set({ fridge: v })} label="Fridge item" />
+          <Row title="From the fridge / counter" ur="فرج سے" hint="Cold drinks, water: handed over at the counter. Listed on the bill instead of getting a kitchen slip (see Settings).">
+            <Switch on={d.fridge} onChange={(v) => set({ fridge: v })} label="Product" />
           </Row>
           <Row title="Available today" ur="دستیاب" hint="Switch off when it’s sold out.">
             <Switch on={d.available} onChange={(v) => set({ available: v })} label="Available" />
@@ -294,7 +353,7 @@ export function ItemEditor({ id }: { id?: string }) {
       <Confirm
         open={confirmDelete}
         title={`Delete ${d.nameEn || 'this item'}?`}
-        text="It disappears from the menu. Old orders and sales keep it."
+        text="It disappears from the list. Old orders and sales keep it."
         yes="Delete"
         danger
         onNo={() => setConfirmDelete(false)}

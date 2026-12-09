@@ -2,13 +2,14 @@
  * Today's tokens: every order of the day, newest first.
  * Tap an order to see its slips, print one again, or cancel it (owner).
  */
+import { typeLabel } from './Done';
 import { useEffect, useMemo, useState } from 'react';
 import { checkPin } from '../../core/pin';
 import { rs } from '../../core/money';
 import { buildSlips, tokenLabel } from '../../core/slips';
 import { addDays, businessDay, clock, shortDate } from '../../core/time';
 import type { Order } from '../../core/types';
-import { cancelOrder, ordersBetween } from '../../data/repo';
+import { cancelOrder, log, ordersBetween } from '../../data/repo';
 import { useApp } from '../../state/app';
 import { sync } from '../../sync/sync';
 import { Ur } from '../components/bits';
@@ -128,7 +129,8 @@ export function TokensScreen() {
                       <span className="tag cxl">Cancelled</span>
                     ) : (
                       <>
-                        <span className="tag">{o.type === 'parcel' ? 'Parcel' : o.table ? `Table ${o.table}` : 'Eat here'}</span>
+                        <span className="tag">{typeLabel(o)}</span>
+                        {o.staff && <span className="tag">{o.staff}</span>}
                         <span className="tag">{PAY_LABEL[o.pay].en}</span>
                       </>
                     )}
@@ -164,11 +166,13 @@ function OrderSheet({ order, onClose, onChanged, counters }: { order: Order | nu
   const [confirm, setConfirm] = useState(false);
   const [pinErr, setPinErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const slips = order ? buildSlips(order, { shop, counters }) : [];
+  const slipCtx = useApp((s) => s.slipCtx);
+  const slips = order ? buildSlips(order, { ...slipCtx(), counters }) : [];
 
   const doCancel = async () => {
     if (!order) return;
     await cancelOrder(order);
+    void log({ at: Date.now(), kind: 'cancel', text: `Order ${order.number} cancelled from Tokens`, amount: -order.total, by: useApp.getState().cashier || undefined }, useApp.getState().shop?.dayStartHour);
     say(`Order #${order.number} cancelled`);
     setAsking(false);
     onChanged();
@@ -181,7 +185,8 @@ function OrderSheet({ order, onClose, onChanged, counters }: { order: Order | nu
         <>
           <div className="facts left">
             <span className="fact">{clock(order.createdAt)}</span>
-            <span className="fact">{order.type === 'parcel' ? 'Parcel' : order.table ? `Table ${order.table}` : 'Eat here'}</span>
+            <span className="fact">{typeLabel(order)}</span>
+            {order.staff && <span className="fact">{order.staff}</span>}
             <span className="fact">{PAY_LABEL[order.pay].en}</span>
             <span className="fact strong">{rs(order.total)}</span>
             {order.status === 'cancelled' && <span className="fact bad">Cancelled</span>}

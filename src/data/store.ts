@@ -39,6 +39,8 @@ export interface Store {
   putFromRemote(col: Collection, docs: BaseDoc[]): Promise<void>;
   /** Orders whose business day is between `from` and `to` (both included). */
   ordersBetween<T extends BaseDoc>(from: string, to: string): Promise<T[]>;
+  /** Records of a dated collection (orders, moves, expenses, logs) between two days. */
+  between<T extends BaseDoc>(col: Collection, from: string, to: string): Promise<T[]>;
   /** Up to `limit` records waiting to be copied online. */
   dirty(limit: number): Promise<DirtyDoc[]>;
   dirtyCount(): Promise<number>;
@@ -72,6 +74,7 @@ export async function openStore(): Promise<Store> {
 }
 
 /** Records keep the business day in a column so a day's orders load fast. */
+export const DATED: Collection[] = ['orders', 'moves', 'expenses', 'logs', 'ledger'];
 export function dayOf(col: Collection, doc: BaseDoc): string | null {
-  return col === 'orders' ? ((doc as unknown as { day?: string }).day ?? null) : null;
+  return DATED.includes(col) ? ((doc as unknown as { day?: string }).day ?? null) : null;
 }

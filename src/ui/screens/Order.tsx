@@ -8,15 +8,20 @@
  *   The dark bar         → open the order (cash, change, eat here / parcel)
  *   Print                → saves the order and prints one slip per product
  */
+import { BRAND } from '../../brand';
 import { useMemo, useState } from 'react';
 import { cartCount, cartTotal, defaultChoices, lineDetail, lineTotal, qtyInCart } from '../../core/cart';
 import { quickCash, rs } from '../../core/money';
 import { ORDER_SLIP_KEY, groupLines, tokenLabel } from '../../core/slips';
 import type { Item, OptionGroup, PayMethod } from '../../core/types';
 import { useApp } from '../../state/app';
-import { Ur, Seg, usePress } from '../components/bits';
+import { L, Ur, Seg, usePress, useT } from '../components/bits';
+import { hoursText, onShift } from '../../core/shifts';
 import { FoodImage } from '../components/Food';
 import { Icon } from '../components/Icon';
+import { LicenceBar } from './Licence';
+import { UdharPicker } from './Khata';
+import { UpdateBar } from './More';
 import { Keypad } from '../components/Keypad';
 import { Sheet } from '../components/Sheet';
 
@@ -25,6 +30,7 @@ export const PAY_LABEL: Record<PayMethod, { en: string; ur: string }> = {
   jazzcash: { en: 'JazzCash', ur: 'جاز کیش' },
   easypaisa: { en: 'Easypaisa', ur: 'ایزی پیسہ' },
   card: { en: 'Card', ur: 'کارڈ' },
+  udhar: { en: 'Udhar', ur: 'ادھار' },
 };
 
 export function OrderScreen() {
@@ -33,21 +39,38 @@ export function OrderScreen() {
   const cart = useApp((s) => s.cart);
   const printer = useApp((s) => s.printer);
   const open = useApp((s) => s.open);
+  const shifts = useApp((s) => s.shop?.shifts);
+  useApp((s) => s.clockTick); // redraw every minute: the menu follows the clock
+  useApp((s) => s.shiftManual); // redraw when the menu is switched by hand
+  const shift = useApp((s) => s.shiftNow)();
+  const t = useT();
   const [cat, setCat] = useState<string>('all');
+  const [q, setQ] = useState<string | null>(null);
   const [optionsFor, setOptionsFor] = useState<{ item: Item; sizeId?: string } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
+  // Items with no price yet (coming soon, or only used inside deals) stay off the order screen,
+  // and so do items of the other menu (day / evening).
+  const visible = useMemo(() => items.filter((i) => !i.deleted && i.sizes.some((z) => z.price > 0) && onShift(i, shift)), [items, shift]);
+  const usedCats = useMemo(() => categories.filter((c) => visible.some((i) => i.categoryId === c.id)), [categories, visible]);
+  const ql = (q ?? '').trim().toLowerCase();
+
   // Items grouped under their food group (category), in the owner's order.
   const sections = useMemo(() => {
-    const visible = items.filter((i) => !i.deleted);
-    const cats = categories.filter((c) => cat === 'all' || c.id === cat);
+    if (ql) {
+      const hits = visible.filter((i) => `${i.nameEn} ${i.nameUr} ${i.desc ?? ''}`.toLowerCase().includes(ql));
+      return [{ cat: { id: 'search', nameEn: 'Found', nameUr: 'ملے', sort: 0, updatedAt: 0 }, items: hits }];
+    }
+    const current = usedCats.some((c) => c.id === cat) ? cat : 'all';
+    const cats = usedCats.filter((c) => current === 'all' || c.id === current);
     const out = cats.map((c) => ({ cat: c, items: visible.filter((i) => i.categoryId === c.id) })).filter((s) => s.items.length);
-    if (cat === 'all') {
+    if (current === 'all') {
       const orphans = visible.filter((i) => !categories.some((c) => c.id === i.categoryId));
       if (orphans.length) out.push({ cat: { id: 'other', nameEn: 'Other', nameUr: 'دیگر', sort: 999, updatedAt: 0 }, items: orphans });
     }
     return out;
-  }, [items, categories, cat]);
+  }, [visible, usedCats, categories, cat, ql]);
+  const curCat = usedCats.some((c) => c.id === cat) ? cat : 'all';
 
   return (
     <div className="screen order-screen">
@@ -55,6 +78,9 @@ export function OrderScreen() {
         <Logo />
         <div className="sp" />
         <NextPill />
+        <button className={`iconbtn ${q !== null ? 'on' : ''}`} onClick={() => setQ(q === null ? '' : null)} aria-label="Search">
+          <Icon name={q === null ? 'magnifying-glass' : 'x'} size={21} />
+        </button>
         <button className="iconbtn" onClick={() => open({ name: 'printer' })} aria-label="Printer">
           <Icon name="printer" size={21} />
           <span className={`dot ${printer.kind === 'none' ? 'bad' : printer.kind === 'preview' ? 'meh' : ''}`} />
@@ -64,40 +90,52 @@ export function OrderScreen() {
         </button>
       </header>
 
-      <nav className="chips" aria-label="Food groups">
-        <button className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>
-          All <Ur>سب</Ur>
-        </button>
-        {categories.map((c) => (
-          <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>
-            {c.nameEn} <Ur>{c.nameUr}</Ur>
+      <LicenceBar />
+      <UpdateBar />
+
+      {shifts?.on && <ShiftSwitch />}
+
+      {q !== null ? (
+        <div className="searchbar">
+          <Icon name="magnifying-glass" size={18} />
+          <input autoFocus className="input" placeholder={t('Search the menu…', 'مینو میں تلاش کریں…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      ) : (
+        <nav className="chips" aria-label="Menu groups">
+          <button className={`chip ${curCat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>
+            <L en="All" ur="سب" />
           </button>
-        ))}
-      </nav>
+          {usedCats.map((c) => (
+            <button key={c.id} className={`chip ${curCat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>
+              <L en={c.nameEn} ur={c.nameUr} />
+            </button>
+          ))}
+        </nav>
+      )}
 
       <div className={`scroll menu-scroll ${cart.length ? 'with-bar' : ''}`}>
         {printer.kind === 'none' && (
           <button className="banner" onClick={() => open({ name: 'printer' })}>
             <Icon name="printer" size={22} />
             <span className="tx">
-              <b>No printer set up yet</b>
-              <span>Slips will show on the screen. Tap to set up the printer.</span>
+              <b><L en="No printer set up yet" ur="ابھی پرنٹر نہیں لگا" /></b>
+              <span>{t('Slips will show on the screen. Tap to set up the printer.', 'پرچیاں اسکرین پر نظر آئیں گی۔ پرنٹر لگانے کے لیے یہاں دبائیں۔')}</span>
             </span>
             <Icon name="caret-right" size={16} />
           </button>
         )}
         {sections.length === 0 && (
           <div className="empty">
-            <Icon name="fork-knife" size={36} />
-            <b>No items yet</b>
-            <span>Add your menu in the Menu tab.</span>
+            <Icon name="bowl-food" size={36} />
+            <b>{ql ? t('Nothing found', 'کچھ نہیں ملا') : t('No items yet', 'ابھی کوئی آئٹم نہیں')}</b>
+            <span>{ql ? t('Try another word.', 'کوئی اور لفظ لکھیں۔') : t('Add your items in the Menu tab.', 'مینو والے حصے میں آئٹم ڈالیں۔')}</span>
           </div>
         )}
         {sections.map((s) => (
           <section key={s.cat.id} className="menu-sec">
-            {cat === 'all' && sections.length > 1 && (
+            {(curCat === 'all' || ql) && sections.length > 1 && (
               <h3 className="menu-h">
-                {s.cat.nameEn} <Ur>{s.cat.nameUr}</Ur>
+                <L en={s.cat.nameEn} ur={s.cat.nameUr} />
               </h3>
             )}
             <div className="grid">
@@ -121,21 +159,59 @@ export function OrderScreen() {
   );
 }
 
-/** The shop's logo at the top: the Urdu name big, the English name small under it. */
+/** The shop's logo at the top (from the menu card), with the shop name next to it. */
 export function Logo() {
   const shop = useApp((s) => s.shop);
+  const name = shop?.nameEn ?? BRAND.nameEn;
+  const ownLogo = BRAND.logoMatch.test(name);
   return (
-    <div className="logo logo-hj">
-      <span className="hj-ur" lang="ur" dir="rtl">
-        {shop?.nameUr || 'حضرت جی'}
+    <div className="logo logo-cb">
+      {ownLogo ? <img src={BRAND.logoUrl} alt="" className="cb-img" /> : <span className="mark"><Icon name="hamburger" size={19} fill /></span>}
+      <span className="t">
+        <b>{name}</b>
+        {shop?.nameUr && <Ur className="small">{shop.nameUr}</Ur>}
       </span>
-      <b>{shortName(shop?.nameEn ?? 'Hazrat Jee')}</b>
     </div>
   );
 }
 
-/** "Hazrat Jee Restaurant" → "Hazrat Jee" (the header has little room). */
-const shortName = (name: string) => name.replace(/\s+restaurant$/i, '');
+/**
+ * Day menu / evening menu switch (Settings → Day menu). Follows the clock by itself;
+ * a tap switches by hand until the next change-over. Locked → only the owner (PIN).
+ */
+function ShiftSwitch() {
+  const s = useApp((x) => x.shop?.shifts)!;
+  useApp((x) => x.shiftManual);
+  useApp((x) => x.clockTick);
+  const shift = useApp((x) => x.shiftNow)();
+  const switchShift = useApp((x) => x.switchShift);
+  const say = useApp((x) => x.say);
+  const open = useApp((x) => x.open);
+  const t = useT();
+  const pick = (to: 'day' | 'night') => {
+    if (to === shift) return;
+    if (!switchShift(to)) {
+      say(t('The menu switch is locked. Ask the owner.', 'مینو بدلنا لاک ہے۔ مالک سے کہیں۔'), 'error');
+      open({ name: 'pin' });
+    }
+  };
+  return (
+    <div className="shiftbar">
+      <div className="shift-seg" role="radiogroup" aria-label="Menu">
+        <button role="radio" aria-checked={shift === 'day'} className={shift === 'day' ? 'on' : ''} onClick={() => pick('day')}>
+          <Icon name="sun" size={17} fill={shift === 'day'} /> <L en={s.dayName || 'Day menu'} ur={s.dayNameUr || 'دن کا مینو'} />
+        </button>
+        <button role="radio" aria-checked={shift === 'night'} className={shift === 'night' ? 'on' : ''} onClick={() => pick('night')}>
+          <Icon name="moon" size={17} fill={shift === 'night'} /> <L en="Full menu" ur="پورا مینو" />
+        </button>
+      </div>
+      <span className="shift-meta">
+        {s.lock && <Icon name="lock-simple" size={12} fill />}
+        {s.auto ? <span className="num">{hoursText(s.dayFrom, s.dayTo)}</span> : t('by hand', 'ہاتھ سے')}
+      </span>
+    </div>
+  );
+}
 
 /** "Next tokens  Fries 32  Burger 13": the numbers the next slips will get. */
 function NextPill() {
@@ -144,11 +220,12 @@ function NextPill() {
   const next = useApp((s) => s.next);
   const fridgeSlips = useApp((s) => s.shop?.fridgeSlips ?? false);
   const mode = useApp((s) => s.shop?.slipMode ?? 'product');
+  const t = useT();
   // One kitchen slip per order: the token is simply the next order number.
   if (mode === 'order') {
     return (
       <div className="tokpill" title="Next token number">
-        <span className="l">Next token</span>
+        <span className="l">{t('Next token', 'اگلا ٹوکن')}</span>
         <span className="n">{next.orderNo}</span>
       </div>
     );
@@ -183,11 +260,12 @@ function ItemCard({ item, onOptions }: { item: Item; onOptions: () => void }) {
       <button className="card-hit" {...press} disabled={out} aria-label={`Add ${item.nameEn}`}>
         <div className="well">
           <FoodImage item={item} />
-          {out && <span className="soldtag">Sold out <Ur>ختم</Ur></span>}
+          {out && <span className="soldtag"><L en="Sold out" ur="ختم" /></span>}
         </div>
         <div className="tx">
           <div className="en">{item.nameEn}</div>
           <Ur className="card-ur">{item.nameUr}</Ur>
+          {item.desc && <div className="desc">{item.desc}</div>}
           <div className="pr">
             {rs(item.sizes[0]?.price ?? 0)}
             {item.sizes[0]?.nameEn && <small>{item.sizes[0].nameEn}</small>}
@@ -441,11 +519,16 @@ function OptionsSheet({ pick, onClose }: { pick: { item: Item; sizeId?: string }
 function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useApp();
   const [typing, setTyping] = useState(false);
-  const total = cartTotal(s.cart);
+  const sub = cartTotal(s.cart);
+  const fee = s.orderType === 'delivery' ? s.deliveryFee : 0;
+  const total = Math.max(0, sub - Math.min(sub, s.discount)) + fee;
   const quick = quickCash(total);
+  const [discOpen, setDiscOpen] = useState(false);
+  const canDel = s.licence.features.del;
   const change = s.given && s.given > total ? s.given - total : 0;
-  const methods = s.shop?.payMethods.length ? s.shop.payMethods : (['cash'] as PayMethod[]);
+  const methods: PayMethod[] = [...(s.shop?.payMethods.length ? s.shop.payMethods : (['cash'] as PayMethod[])), ...(s.shop?.udhar ? (['udhar'] as PayMethod[]) : [])];
   const [busy, setBusy] = useState(false);
+  const t = useT();
 
   // Which slips this order will print (numbers are given when Print is pressed).
   const mode = s.shop?.slipMode ?? 'product';
@@ -470,11 +553,10 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       head={
         <div className="sheettop">
           <div className="t">
-            <b>Order</b>
-            <Ur>آرڈر</Ur>
+            <L en="Order" ur="آرڈر" />
           </div>
-          <span className="tkchip">{mode === 'order' ? `Token ${s.next.orderNo}` : `Order #${s.next.orderNo}`}</span>
-          {s.orderType === 'eat' && s.table && <span className="tkchip">Table {s.table}</span>}
+          <span className="tkchip num">{mode === 'order' ? `${t('Token', 'ٹوکن')} ${s.next.orderNo}` : `#${s.next.orderNo}`}</span>
+          {s.staff && <span className="tkchip">{s.staff}</span>}
           <button
             className="textbtn"
             onClick={() => {
@@ -482,7 +564,7 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               onClose();
             }}
           >
-            Clear
+            {t('Clear', 'صاف کریں')}
           </button>
           <button className="xbtn" onClick={onClose} aria-label="Close">
             <Icon name="x" size={18} />
@@ -502,10 +584,7 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         >
           <Icon name="printer" size={26} fill />
           <span className="lbl">
-            <b>
-              Print {slipCount} slip{slipCount === 1 ? '' : 's'}
-            </b>
-            <Ur>ٹوکن پرنٹ کریں</Ur>
+            <L en={s.pay === 'udhar' ? `Udhar – print ${slipCount} slip${slipCount === 1 ? '' : 's'}` : `Print ${slipCount} slip${slipCount === 1 ? '' : 's'}`} ur={s.pay === 'udhar' ? 'ادھار – پرنٹ کریں' : 'پرنٹ کریں'} />
           </span>
           <span className="amt">{rs(total)}</span>
         </button>
@@ -516,21 +595,44 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         value={s.orderType}
         onChange={s.setOrderType}
         options={[
-          { value: 'parcel', label: 'Parcel', ur: 'پارسل', icon: 'bag' },
-          { value: 'eat', label: 'Eat here', ur: 'یہیں کھائیں', icon: 'armchair' },
+          { value: 'parcel', label: 'Takeaway', ur: 'ٹیک اوے', icon: 'bag' },
+          { value: 'eat', label: 'Dine-in', ur: 'یہاں کھانا', icon: 'armchair' },
+          ...(canDel ? [{ value: 'delivery' as const, label: 'Delivery', ur: 'ڈیلیوری', icon: 'moped' as const }] : []),
         ]}
       />
 
-      {/* Restaurants: which table (Settings → Tables). Tap again to clear. */}
       {s.orderType === 'eat' && (s.shop?.tables ?? 0) > 0 && (
-        <div className="sec tables">
-          <div className="lab">
-            <span>Table</span>
-            <Ur>میز</Ur>
-          </div>
-          <div className="tablegrid">
+        <div className="sec">
+          <div className="lab"><L en="Table" ur="ٹیبل" /></div>
+          <div className="qchips tables">
             {Array.from({ length: s.shop!.tables }, (_, i) => i + 1).map((n) => (
-              <button key={n} className={`tbl ${s.table === n ? 'on' : ''}`} onClick={() => s.setTable(s.table === n ? null : n)}>
+              <button key={n} className={`qchip ${s.table === n ? 'on' : ''}`} onClick={() => s.setTable(s.table === n ? null : n)}>{n}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {s.orderType === 'delivery' && (
+        <div className="sec delivery">
+          <div className="lab"><L en="Delivery to" ur="ڈیلیوری کہاں" /></div>
+          <div className="two-in">
+            <input className="input num" inputMode="tel" placeholder={t('Phone 03xx…', 'فون 03xx…')} value={s.customer.phone} onChange={(e) => s.setDelivery(s.deliveryFee, { ...s.customer, phone: e.target.value })} />
+            <input className="input" placeholder={t('Name', 'نام')} value={s.customer.name} onChange={(e) => s.setDelivery(s.deliveryFee, { ...s.customer, name: e.target.value })} />
+          </div>
+          <input className="input" placeholder={t('Address / landmark', 'پتہ / نشانی')} value={s.customer.address} onChange={(e) => s.setDelivery(s.deliveryFee, { ...s.customer, address: e.target.value })} />
+          <label className="fee"><span>{t('Delivery charge', 'ڈیلیوری چارج')}</span><input className="input" inputMode="numeric" value={s.deliveryFee || ''} placeholder="0" onChange={(e) => s.setDelivery(parseInt(e.target.value.replace(/\D/g, '')) || 0, s.customer)} /></label>
+        </div>
+      )}
+
+      {/* Who does the work (Settings → Staff). Tap again to clear. Printed on the slips; Sales shows each one's total. */}
+      {(s.shop?.staff?.length ?? 0) > 0 && (
+        <div className="sec staffsec">
+          <div className="lab">
+            <L en="Waiter" ur="ویٹر" />
+          </div>
+          <div className="staffgrid">
+            {s.shop!.staff.map((n) => (
+              <button key={n} className={`stf ${s.staff === n ? 'on' : ''}`} onClick={() => s.setStaff(s.staff === n ? null : n)}>
                 {n}
               </button>
             ))}
@@ -566,40 +668,61 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="slip-preview">
         <Icon name="receipt" size={16} />
         <span>
-          {slipCount} slip{slipCount === 1 ? '' : 's'}:{' '}
-          {preview.map((p) => `${p.name} (token ${p.label})`).join(' · ')}
-          {fridgeLines.length > 0 && !s.shop?.fridgeSlips && !s.shop?.billSlip && <> {preview.length ? '+ fridge items on the last slip' : 'fridge items'}</>}
-          {s.shop?.billSlip && (preview.length ? ' + customer bill' : 'customer bill')}
-          {s.shop?.billSlip && fridgeLines.length > 0 && !s.shop?.fridgeSlips && ' (with the fridge items)'}
+          {t(`${slipCount} slip${slipCount === 1 ? '' : 's'}`, `${slipCount} پرچیاں`)}:{' '}
+          {preview.map((p) => (p.name === 'Kitchen slip' ? t(`Kitchen slip (token ${p.label})`, `کچن کی پرچی (ٹوکن ${p.label})`) : `${p.name} (token ${p.label})`)).join(' · ')}
+          {fridgeLines.length > 0 && !s.shop?.fridgeSlips && !s.shop?.billSlip && <> {preview.length ? '+ products on the last slip' : 'products'}</>}
+          {s.shop?.billSlip && (preview.length ? t(' + customer bill', ' + گاہک کا بل') : t('customer bill', 'گاہک کا بل'))}
+          {s.shop?.billSlip && fridgeLines.length > 0 && !s.shop?.fridgeSlips && ' (with the products)'}
         </span>
       </div>
 
+      {(s.discount > 0 || fee > 0) && (
+        <div className="subrows">
+          <div><span>Items</span><span>{rs(sub)}</span></div>
+          {s.discount > 0 && <div className="disc"><span>Discount{s.discountNote ? ` (${s.discountNote})` : ''}</span><span>− {rs(Math.min(sub, s.discount))}</span></div>}
+          {fee > 0 && <div><span>Delivery</span><span>{rs(fee)}</span></div>}
+        </div>
+      )}
       <div className="totrow">
         <div className="k">
-          Total <Ur>ٹوٹل</Ur>
-          <span className="cnt">{cartCount(s.cart)} items</span>
+          <L en="Total" ur="ٹوٹل" />
+          <span className="cnt">{cartCount(s.cart)} {t('items', 'آئٹم')}</span>
         </div>
+        <button className={`discbtn ${s.discount ? 'on' : ''}`} onClick={() => setDiscOpen(!discOpen)}><Icon name="percent" size={15} /> {s.discount ? t('Edit', 'بدلیں') : t('Discount', 'رعایت')}</button>
         <div className="v">{rs(total)}</div>
       </div>
+      {discOpen && (
+        <div className="qchips discs">
+          {[5, 10, 15].map((p) => (
+            <button key={p} className="qchip" onClick={() => { s.setDiscount(Math.round((sub * p) / 100), `${p}%`); setDiscOpen(false); }}>{p}%</button>
+          ))}
+          {[50, 100, 200].map((v) => (
+            <button key={v} className="qchip" onClick={() => { s.setDiscount(v, ''); setDiscOpen(false); }}>{rs(v)}</button>
+          ))}
+          <input className="input disc-in" inputMode="numeric" placeholder="Rs" onKeyDown={(e) => { if (e.key === 'Enter') { s.setDiscount(parseInt((e.target as HTMLInputElement).value) || 0, ''); setDiscOpen(false); } }} onBlur={(e) => e.target.value && s.setDiscount(parseInt(e.target.value) || 0, '')} />
+          {s.discount > 0 && <button className="qchip" onClick={() => { s.setDiscount(0, ''); setDiscOpen(false); }}>{t('No discount', 'رعایت نہیں')}</button>}
+        </div>
+      )}
 
       {methods.length > 1 && (
         <Seg
           className="pay-seg"
           value={s.pay}
           onChange={s.setPay}
-          options={methods.map((m) => ({ value: m, label: PAY_LABEL[m].en, icon: m === 'cash' ? 'money' : undefined }))}
+          options={methods.map((m) => ({ value: m, label: t(PAY_LABEL[m].en, PAY_LABEL[m].ur), icon: m === 'cash' ? 'money' : m === 'udhar' ? 'notebook' : undefined }))}
         />
       )}
+
+      {s.pay === 'udhar' && <UdharPicker total={total} />}
 
       {s.pay === 'cash' && (
         <div className="sec">
           <div className="lab">
-            <span>Customer gave</span>
-            <Ur>گاہک نے دیے</Ur>
+            <L en="Customer gave" ur="گاہک نے دیے" />
           </div>
           <div className="qchips">
             <button className={`qchip ${s.given === null ? 'on' : ''}`} onClick={() => s.setGiven(null)}>
-              Exact
+              {t('Exact', 'پورے')}
             </button>
             {quick.map((v) => (
               <button key={v} className={`qchip ${s.given === v ? 'on' : ''}`} onClick={() => s.setGiven(v)}>
@@ -607,14 +730,13 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               </button>
             ))}
             <button className={`qchip ${s.given !== null && !quick.includes(s.given) ? 'on' : ''}`} onClick={() => setTyping(true)}>
-              {s.given !== null && !quick.includes(s.given) ? rs(s.given) : 'Other'}
+              {s.given !== null && !quick.includes(s.given) ? rs(s.given) : t('Other', 'اور')}
             </button>
           </div>
           {change > 0 && (
             <div className="change">
               <span className="k">
-                Give back
-                <Ur>واپس کریں</Ur>
+                <L en="Give back" ur="واپس کریں" />
               </span>
               <span className="v">{rs(change)}</span>
             </div>

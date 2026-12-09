@@ -19,8 +19,8 @@ export const DEVELOPER_CREDIT = {
    * special symbols like "·" (they come out as "?"), which is why "|" is used.
    */
   lines: [
-    'Developed By Mujtaba | MJT Technologies',
-    '0315-2369281 | mujtaba.dev21@gmail.com',
+    'Software by Vyranium | vyranium.com',
+    'Mujtaba | 0315-3380250',
   ],
 
   /**
@@ -47,18 +47,14 @@ export const DEVELOPER_CREDIT = {
  */
 export const DEVELOPER_ABOUT = {
   name: 'Mujtaba',
-  company: 'MJT Technologies',
-  phone: '0315-2369281',
-  email: 'mujtaba.dev21@gmail.com',
+  company: 'Vyranium',
+  phone: '+92 315 3380250',
+  email: 'contact@vyranium.com',
+  website: 'https://vyranium.com',
 };
 
 /**
- * Owner PIN reset code.
- *
- * If the owner forgets his PIN, he taps "Forgot PIN?" on the PIN screen and
- * types this code to set a new PIN. Only give it out when he calls you.
- *
- * ⚠ Change it to your own secret before giving the app to anyone, and don't
- *   share this file. (Anyone who has the source code can read it.)
+ * Owner PIN reset: there is no fixed reset code any more (anyone with the source
+ * could read it). Vyranium makes a one-time signed code instead:
+ *   node vyr.mjs pinreset --id CB-01      (works for 48 hours, for that shop only)
  */
-export const PIN_RESET_CODE = 'MJT-4417-RESET';

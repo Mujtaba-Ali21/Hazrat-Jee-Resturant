@@ -64,7 +64,7 @@
 	</array>
 	<!-- Why the app needs each permission (iPhone shows these words when it asks). -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Hazrat Jee uses Bluetooth to print token slips on your receipt printer.</string>
+	<string>Hazrat Jee uses Bluetooth to print token slips and bills on your receipt printer.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos of your menu items.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

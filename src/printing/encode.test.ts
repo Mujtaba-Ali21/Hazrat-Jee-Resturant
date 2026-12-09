@@ -30,7 +30,7 @@ describe('slip text', () => {
 });
 
 describe('printer bytes', () => {
-  const bytes = encodeSlip(testSlip('Hazrat Jee', 58), { paper: 58, feedLines: 3 });
+  const bytes = encodeSlip(testSlip('Sonu Hair Salon', 58), { paper: 58, feedLines: 3 });
   const text = show(bytes);
 
   it('starts by resetting the printer', () => {
@@ -39,10 +39,10 @@ describe('printer bytes', () => {
   });
 
   it('prints the shop name, the token and the developer credit', () => {
-    expect(text).toContain('HAZRAT JEE');
+    expect(text).toContain('SONU HAIR SALON');
     expect(text).toContain('57');
-    expect(text).toContain('Developed By Mujtaba | MJT Technologies');
-    expect(text).toContain('0315-2369281 | mujtaba.dev21@gmail.com');
+    expect(text).toContain('Software by Vyranium | vyranium.com');
+    expect(text).toContain('Mujtaba | 0315-3380250');
   });
 
   it('feeds paper and then cuts', () => {

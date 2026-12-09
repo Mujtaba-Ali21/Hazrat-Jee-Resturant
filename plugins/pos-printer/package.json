@@ -1,7 +1,7 @@
 {
   "name": "@mjt/pos-printer",
   "version": "1.0.0",
-  "description": "Small native plugin for the Hazrat Jee app: Bluetooth classic, USB and WiFi receipt printers, and the phone's print screen.",
+  "description": "Small native plugin for the Sonu Hair Salon app: Bluetooth classic, USB and WiFi receipt printers, and the phone's print screen.",
   "private": true,
   "license": "UNLICENSED",
   "files": [

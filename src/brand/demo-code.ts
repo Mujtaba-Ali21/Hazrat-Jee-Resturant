@@ -1,0 +1,3 @@
+/** Only for the demo build: a Vyranium demo code for Hazrat Jee (signed on Mujtaba's Mac, plan "demo"). */
+export const DEMO_CODE =
+  'VYR1.eyJwIjoidnlyLWZvb2QiLCJpZCI6IkhKLURFTU8iLCJuIjoiSGF6cmF0IEplZSBGb29kcyIsImkiOjE3OTY3NzU2MTMxOTMsInBsIjoiZGVtbyIsImYiOnsiaW52IjoxLCJpbnMiOjIsImV4cCI6MSwiZGVsIjoxLCJzeW5jIjowfSwibSI6eyJ0IjoiVGhpcyBpcyBhIGRlbW8g4oCTIHRyeSBldmVyeXRoaW5nIiwidHUiOiLbjNuBINqI24zZhdmIINuB25Ig4oCTINiz2Kgg2qnahtq-INii2LLZhdinINqp2LEg2K_bjNqp2r7bjNq6IiwiayI6ImluZm8ifSwidSI6IjIwMjctMDYtMzAifQ.sIZr07kkg3HOpSytZTwuTzyC_HW9fQTg-tw_OvskgcogwZJ3pb3OKHK_H5KcgHiCR6r1ZtyS5T61zNIfl9jeyA';

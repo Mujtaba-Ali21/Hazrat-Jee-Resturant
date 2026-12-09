@@ -9,6 +9,7 @@ import type { Order, PayMethod, SlipMode } from '../../core/types';
 import { useApp } from '../../state/app';
 import type { SyncInfo } from '../../sync/sync';
 import { Field, Page, Row, Section, Seg, Switch, Ur } from '../components/bits';
+import { hoursText } from '../../core/shifts';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { SlipView, slipCaption } from '../components/SlipView';
@@ -16,8 +17,12 @@ import { ChangePinSheet } from './Pin';
 import { PAY_LABEL } from './Order';
 import { printerName } from './Printer';
 import { useSync } from './Backup';
+import { licenceText } from './Licence';
 
 export const THEMES: { id: string; name: string; colors: [string, string] }[] = [
+  { id: 'crispy', name: 'Crispy Bite', colors: ['#141414', '#f26b1d'] },
+  { id: 'hazratjee', name: 'Hazrat Jee', colors: ['#17130f', '#f2b705'] },
+  { id: 'noir', name: 'Charcoal', colors: ['#1c1d21', '#c4813d'] },
   { id: 'mustard', name: 'Mustard', colors: ['#ffc42e', '#d7372b'] },
   { id: 'green', name: 'Green', colors: ['#0f5b45', '#e9a623'] },
   { id: 'blue', name: 'Blue', colors: ['#1f4fa8', '#ff8a3d'] },
@@ -37,6 +42,16 @@ export function SettingsScreen() {
   const [pin, setPin] = useState(false);
   const [sample, setSample] = useState(false);
   const [billText, setBillText] = useState(false);
+  const [staffOpen, setStaffOpen] = useState(false);
+  const licence = useApp((s) => s.licence);
+  const lang = useApp((s) => s.lang);
+  const setLang = useApp((s) => s.setLang);
+  const cashier = useApp((s) => s.cashier);
+  const setCashier = useApp((s) => s.setCashier);
+  const [cashierDraft, setCashierDraft] = useState(cashier);
+  const [feeDraft, setFeeDraft] = useState(String(shop.deliveryFee || ''));
+  const [tablesDraft, setTablesDraft] = useState(String(shop.tables || 0));
+  const ordersToday = useApp((s) => s.ordersToday);
 
   const togglePay = (m: PayMethod, on: boolean) => {
     const list = on ? [...shop.payMethods, m] : shop.payMethods.filter((x) => x !== m);
@@ -57,8 +72,18 @@ export function SettingsScreen() {
         </button>
       )}
 
+      <Section title="Licence" ur="لائسنس">
+        <Row title={licenceText(licence, ordersToday)} hint={licence.demo ? 'Tap to enter your licence code' : licence.id ? `Licence ${licence.id}` : undefined} onClick={() => open({ name: 'licence' })} chevron />
+      </Section>
+
       <Section title="Shop" ur="دکان">
-        <Row title={shop.nameEn} ur={shop.nameUr} hint="Shop name (printed at the top of every slip)" onClick={() => setNames(true)} chevron />
+        <Row
+          title={shop.nameEn}
+          ur={shop.nameUr}
+          hint={licence.name && !licence.demo ? `Slips print the licensed name: ${licence.name}` : 'Shop name (printed at the top of every slip)'}
+          onClick={() => (licence.locked.some((k) => k === 'nameEn' || k === 'nameUr') ? useApp.getState().say('The shop name is set by Vyranium.', 'error') : setNames(true))}
+          chevron
+        />
         <div className="srow">
           <div className="srow-text">
             <div className="srow-title">
@@ -77,8 +102,17 @@ export function SettingsScreen() {
             ))}
           </div>
         </div>
-        <Row title="Show Urdu names" ur="اردو نام دکھائیں">
-          <Switch on={shop.showUrdu} onChange={(v) => saveShop({ showUrdu: v })} label="Show Urdu" />
+        <Row title="Language on this device" ur="زبان" hint="English, Urdu, or both. Each phone / laptop can choose its own.">
+          <Seg value={lang} onChange={(v) => void setLang(v)} options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'اردو' }, { value: 'both', label: 'Both' }]} />
+        </Row>
+        <Row title="Who is at the counter" ur="کیشیئر" hint={cashier ? `${cashier} – printed on bills, shown in Insights` : 'Type a name – shows who took each order'}>
+          <input className="input cashier-in" value={cashierDraft} placeholder="Name" onChange={(e) => setCashierDraft(e.target.value)} onBlur={() => cashierDraft !== cashier && void setCashier(cashierDraft)} />
+        </Row>
+        <Row title="Delivery charge" ur="ڈیلیوری چارج" hint="Filled in for every delivery order (can be changed per order)">
+          <input className="input cashier-in" inputMode="numeric" value={feeDraft} placeholder="0" onChange={(e) => setFeeDraft(e.target.value.replace(/\D/g, ''))} onBlur={() => void saveShop({ deliveryFee: parseInt(feeDraft) || 0 })} />
+        </Row>
+        <Row title="Tables" ur="ٹیبل" hint="Number of tables for dine-in orders (0 = no table numbers)">
+          <input className="input cashier-in" inputMode="numeric" value={tablesDraft} onChange={(e) => setTablesDraft(e.target.value.replace(/\D/g, ''))} onBlur={() => void saveShop({ tables: Math.min(99, parseInt(tablesDraft) || 0) })} />
         </Row>
       </Section>
 
@@ -94,8 +128,8 @@ export function SettingsScreen() {
         <div className="srow col">
           <div className="srow-text">
             <div className="srow-title">
-              <b>Slips for the kitchen</b>
-              <Ur>کچن کی پرچیاں</Ur>
+              <b>Kitchen slips</b>
+              <Ur>باری کی پرچیاں</Ur>
             </div>
             <div className="srow-hint">{SLIP_MODE_HINT[shop.slipMode]}</div>
           </div>
@@ -103,9 +137,9 @@ export function SettingsScreen() {
             value={shop.slipMode}
             onChange={(slipMode) => saveShop({ slipMode })}
             options={[
-              { value: 'order', label: 'One per order' },
-              { value: 'stall', label: 'Per stall' },
-              { value: 'product', label: 'Per product' },
+              { value: 'order', label: 'One per customer' },
+              { value: 'stall', label: 'Per section' },
+              { value: 'product', label: 'Per service' },
             ]}
           />
         </div>
@@ -114,40 +148,45 @@ export function SettingsScreen() {
           ur="گاہک کا بل"
           hint={
             shop.billSlip
-              ? 'ON: kitchen/stall slips have no prices. One extra slip with the full bill, total and change is printed for the customer to keep.'
-              : 'OFF: no extra slip. The last kitchen/stall slip shows the order total, cash given and change.'
+              ? 'ON: kitchen slips have no prices. One extra slip with the full bill, total and change is printed for the customer to keep.'
+              : 'OFF: no extra slip. The last kitchen slip shows the total, cash given and change.'
           }
         >
           <Switch on={shop.billSlip} onChange={(v) => saveShop({ billSlip: v })} label="Customer bill" />
         </Row>
         <Row
-          title="Fridge items get their own slip"
-          ur="فرج کی الگ پرچی"
-          hint={shop.fridgeSlips ? 'ON: cold drinks and ice cream get a slip and token like other food.' : 'OFF: fridge items get no slip; they are listed on the slip with the total.'}
+          title="Cold drinks get their own slip"
+          ur="کولڈ ڈرنک کی الگ پرچی"
+          hint={shop.fridgeSlips ? 'ON: fridge items (cold drinks, water) go on the kitchen slip too.' : 'OFF: fridge items are handed over at the counter and only listed on the bill.'}
         >
-          <Switch on={shop.fridgeSlips} onChange={(v) => saveShop({ fridgeSlips: v })} label="Fridge slips" />
+          <Switch on={shop.fridgeSlips} onChange={(v) => saveShop({ fridgeSlips: v })} label="Product slips" />
         </Row>
+        <Row title="Logo and bill look" ur="بل پر لوگو" hint={shop.slipLogo === '' ? 'No logo on bills' : 'Logo printed at the top of bills · compact layout'} onClick={() => open({ name: 'bill' })} chevron />
         <Row
           title="Bill top and bottom text"
           ur="بل پر لکھائی"
           hint={shop.billHeader || shop.billFooter ? [shop.billHeader, shop.billFooter].filter(Boolean).join(' · ').replace(/\n/g, ', ') : 'Address, phone number, a thank-you line…'}
-          onClick={() => setBillText(true)}
+          onClick={() => (licence.locked.some((k) => k === 'billHeader' || k === 'billFooter') || licence.rc.hd || licence.rc.ft ? useApp.getState().say('The bill header / footer is set by Vyranium.', 'error') : setBillText(true))}
           chevron
         />
       </Section>
 
-      <Section title="Tables" ur="میز">
-        <Row title="Number of tables" ur="میزوں کی تعداد" hint={shop.tables ? `"Eat here" orders ask for a table (1–${shop.tables}). It prints big on the kitchen slip.` : 'Off: "Eat here" orders don\'t ask for a table.'}>
-          <span className="stepper small">
-            <button onClick={() => saveShop({ tables: Math.max(0, shop.tables - 1) })} disabled={shop.tables <= 0} aria-label="Fewer tables">
-              <Icon name="minus" size={16} />
-            </button>
-            <span className="v">{shop.tables || 'Off'}</span>
-            <button onClick={() => saveShop({ tables: Math.min(60, shop.tables + 1) })} disabled={shop.tables >= 60} aria-label="More tables">
-              <Icon name="plus" size={16} />
-            </button>
-          </span>
+      <Section title="Menu and udhar" ur="مینو اور ادھار">
+        <Row title="Day menu" ur="دن کا مینو" hint={shop.shifts?.on ? `On · ${shop.shifts.auto ? `day menu ${hoursText(shop.shifts.dayFrom, shop.shifts.dayTo)}` : 'switched by hand'}${shop.shifts.lock ? ' · locked' : ''}` : 'Off – one menu all day'} onClick={() => open({ name: 'dayMenu' })} chevron />
+        <Row title="Udhar at checkout" ur="آرڈر پر ادھار" hint={shop.udhar ? 'On – "Udhar" is a way to pay; it goes on the customer\u2019s khata' : 'Off'}>
+          <Switch on={!!shop.udhar} onChange={(v) => saveShop({ udhar: v })} label="Udhar" />
         </Row>
+        <Row title="Udhar khata" ur="ادھار کھاتہ" hint="Customers who owe you, suppliers you owe" onClick={() => open({ name: 'khata' })} chevron />
+      </Section>
+
+      <Section title="Waiters" ur="ویٹر" hint="For dine-in: the order screen can ask which waiter took the table. It prints on the slips.">
+        <Row
+          title={shop.staff?.length ? shop.staff.join(', ') : 'No staff added'}
+          ur="عملہ"
+          hint={shop.staff?.length ? `${shop.staff.length} people` : 'Add names to choose a waiter for dine-in orders'}
+          onClick={() => setStaffOpen(true)}
+          chevron
+        />
       </Section>
 
       <Section title="Day and payments" ur="دن اور ادائیگی">
@@ -177,6 +216,7 @@ export function SettingsScreen() {
         <Row title="Printer" ur="پرنٹر" hint={printerName(printer)} onClick={() => open({ name: 'printer' })} chevron />
         <Row title="Owner PIN" ur="مالک کا پن" hint={shop.pin ? 'Set – protects Sales, Menu and Settings' : 'Not set'} onClick={() => setPin(true)} chevron />
         <Row title="Backup" ur="بیک اپ" hint={backupHint(syncInfo)} onClick={() => open({ name: 'backup' })} chevron />
+        <Row title="App updates" ur="ایپ اپڈیٹ" hint={`Version ${__APP_VERSION__} · updates arrive by themselves over WiFi`} onClick={() => open({ name: 'updates' })} chevron />
       </Section>
 
       <Section title="About" ur="معلومات">
@@ -186,15 +226,18 @@ export function SettingsScreen() {
             <span>Version {__APP_VERSION__}</span>
           </div>
           <div className="about-dev">
-            <span>Made by</span>
+            <span>Software by</span>
             <b>
-              {DEVELOPER_ABOUT.name} · {DEVELOPER_ABOUT.company}
+              {DEVELOPER_ABOUT.company} · {DEVELOPER_ABOUT.name}
             </b>
+            <a href={DEVELOPER_ABOUT.website} target="_blank" rel="noreferrer">
+              <Icon name="globe" size={15} /> vyranium.com
+            </a>
             <a href={`tel:${DEVELOPER_ABOUT.phone.replace(/\D/g, '')}`}>
-              <Icon name="phone" size={15} /> {DEVELOPER_ABOUT.phone}
+              <Icon name="phone" size={15} /> <bdi dir="ltr">{DEVELOPER_ABOUT.phone}</bdi>
             </a>
             <a href={`mailto:${DEVELOPER_ABOUT.email}`}>
-              <Icon name="envelope-simple" size={15} /> {DEVELOPER_ABOUT.email}
+              <Icon name="envelope-simple" size={15} /> <bdi dir="ltr">{DEVELOPER_ABOUT.email}</bdi>
             </a>
           </div>
         </div>
@@ -202,6 +245,7 @@ export function SettingsScreen() {
 
       <NamesSheet open={names} onClose={() => setNames(false)} />
       <BillTextSheet open={billText} onClose={() => setBillText(false)} />
+      <StaffSheet open={staffOpen} onClose={() => setStaffOpen(false)} />
       <ChangePinSheet open={pin} onClose={() => setPin(false)} />
       <SampleSlips open={sample} onClose={() => setSample(false)} />
     </Page>
@@ -225,10 +269,36 @@ function backupHint(i: SyncInfo): string {
 }
 
 const SLIP_MODE_HINT: Record<SlipMode, string> = {
-  order: 'One kitchen slip with the whole order. Its token is the order number (1, 2, 3…).',
-  stall: 'One slip for each stall that makes something. Each stall has its own token numbers.',
-  product: 'One slip for each product (all its sizes together). Each slip gets its stall\'s next token number.',
+  order: 'One kitchen slip per order with everything on it. Its token is the order number (1, 2, 3…).',
+  stall: 'One slip for each kitchen section (Kitchen, Pizza, BBQ). Each section has its own token numbers.',
+  product: 'One slip for each service. Each slip gets its section\'s next token number.',
 };
+
+/** Waiter names, one per line. */
+function StaffSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const shop = useApp((s) => s.shop)!;
+  const saveShop = useApp((s) => s.saveShop);
+  const [text, setText] = useState((shop.staff ?? []).join('\n'));
+  return (
+    <Sheet open={open} onClose={onClose} title="Waiters" titleUr="ویٹر">
+      <label className="fl">
+        <span className="lab">Names – one per line</span>
+        <textarea className="input area" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Imran\nFaisal\nBilal'} />
+      </label>
+      <p className="hint">Short names print best. Old sales keep the name they were saved with.</p>
+      <button
+        className="btn primary block"
+        onClick={async () => {
+          const staff = [...new Set(text.split('\n').map((l) => l.trim()).filter(Boolean))].slice(0, 30);
+          await saveShop({ staff });
+          onClose();
+        }}
+      >
+        Save
+      </button>
+    </Sheet>
+  );
+}
 
 /** Owner-typed lines printed at the top and bottom of the customer bill. */
 function BillTextSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -303,15 +373,16 @@ function SampleSlips({ open, onClose }: { open: boolean; onClose: () => void }) 
     const given = Math.ceil((total + 1) / 500) * 500;
     const order: Order = {
       id: 'sample', updatedAt: 0, day: '2026-01-01', createdAt: Date.now(), number: 1, lines, total,
-      ...(shop.tables ? { type: 'eat' as const, table: Math.min(4, shop.tables) } : { type: 'parcel' as const }),
+      type: 'eat' as const,
+      ...(shop.staff?.length ? { staff: shop.staff[0] } : {}),
       pay: 'cash', given, change: given - total, tokens, status: 'done', deviceId: '',
     };
-    return buildSlips(order, { shop, counters });
+    return buildSlips(order, { ...useApp.getState().slipCtx(), shop, counters });
   }, [open, items, counters, groups, shop]);
   return (
     <Sheet open={open} onClose={onClose} title="Sample slips" tall>
       <p className="muted">
-        A made-up order with your menu. Customer bill is <b>{shop.billSlip ? 'ON' : 'OFF'}</b>, fridge slips are <b>{shop.fridgeSlips ? 'ON' : 'OFF'}</b>.
+        A made-up order with your services. Customer bill is <b>{shop.billSlip ? 'ON' : 'OFF'}</b>, product slips are <b>{shop.fridgeSlips ? 'ON' : 'OFF'}</b>.
       </p>
       <div className="slip-strip in-sheet">
         {slips.map((s, i) => (
@@ -321,7 +392,7 @@ function SampleSlips({ open, onClose }: { open: boolean; onClose: () => void }) 
           </div>
         ))}
       </div>
-      {!slips.length && <p className="muted">Add some items to the menu first.</p>}
+      {!slips.length && <p className="muted">Add some services first.</p>}
     </Sheet>
   );
 }

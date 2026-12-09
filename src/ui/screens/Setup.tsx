@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { makePin } from '../../core/pin';
 import { useApp } from '../../state/app';
-import { SAMPLE_HINT, SAMPLE_TITLE, seedShop } from '../../core/seed';
+import { SAMPLE_HINT, SAMPLE_TITLE, seedShop } from '../../brand/seed';
 import { firebaseConfigured } from '../../sync/firebase';
 import { sync } from '../../sync/sync';
 import { Field } from '../components/bits';
@@ -57,7 +57,7 @@ export function SetupScreen() {
           </div>
           <h1>Online backup</h1>
           <p className="muted center">
-            Copies the menu and every sale to a free online backup whenever there is internet. If this browser or phone is ever cleared or lost, nothing is
+            Copies the menu, stock and every sale to a free online backup whenever there is internet. If this browser or phone is ever cleared or lost, nothing is
             lost – and the owner can see the sales on his own phone too. Photos stay here.
           </p>
           <button className="btn primary block" disabled={busy} onClick={() => finish(askBackup.pin, true)}>
@@ -76,7 +76,7 @@ export function SetupScreen() {
       <div className="setup">
         <div className="setup-card">
           <NewPinFlow onDone={(pin) => afterPin(pin)} />
-          <p className="hint center">An owner PIN keeps Sales, Menu and Settings for you. Cashiers can still take orders and print.</p>
+          <p className="hint center">An owner PIN keeps Insights, Stock, Menu and Settings for you. Cashiers can still take orders and print.</p>
           <button className="linkbtn center" disabled={busy} onClick={() => afterPin(null)}>
             Skip – set it later in Settings
           </button>
@@ -88,10 +88,8 @@ export function SetupScreen() {
   return (
     <div className="setup">
       <div className="setup-card">
-        <div className="setup-logo hj">
-          <span className="hj-ur" lang="ur" dir="rtl">
-            حضرت جی
-          </span>
+        <div className="setup-logo">
+          <Icon name="scissors" size={40} fill />
         </div>
         <h1>Welcome</h1>
         <p className="muted center">Let’s get your shop ready. Everything is saved on this device and works without internet.</p>
@@ -100,7 +98,7 @@ export function SetupScreen() {
 
         <div className="setup-choices">
           <button onClick={() => setKind('sample')}>
-            <Icon name="fork-knife" size={26} />
+            <Icon name="scissors" size={26} />
             <span>
               <b>{SAMPLE_TITLE}</b>
               <small>{SAMPLE_HINT}</small>
@@ -109,7 +107,7 @@ export function SetupScreen() {
           <button onClick={() => setKind('blank')}>
             <Icon name="plus-circle" size={26} />
             <span>
-              <b>Start with an empty menu</b>
+              <b>Start with an empty list</b>
               <small>Add your own items with photos.</small>
             </span>
           </button>

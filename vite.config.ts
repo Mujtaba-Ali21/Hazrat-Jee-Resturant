@@ -14,14 +14,17 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
-export default defineConfig({
+// `npm run build:demo` – one self-contained HTML file with sample data (for showing the app).
+export default defineConfig(({ mode }) => ({
   // Relative paths so the same build works in the phone apps and on any website folder.
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    ...(mode === 'demo' ? { 'import.meta.env.VITE_DEMO': '"1"' } : {}),
   },
   server: {
     host: true, // also reachable from a phone on the same WiFi (for testing)
@@ -37,20 +40,22 @@ export default defineConfig({
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1500,
+    ...(mode === 'demo' ? { outDir: 'dist-demo', assetsInlineLimit: 100_000_000 } : {}),
   },
   plugins: [
     react(),
+    ...(mode === 'demo' ? [viteSingleFile()] : []),
     // Website "install to home screen" + offline support. Ignored inside the phone apps.
-    VitePWA({
+    mode !== 'demo' && VitePWA({
       injectRegister: null, // registered by hand in main.tsx (website only)
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'Hazrat Jee POS',
         short_name: 'Hazrat Jee',
-        description: 'Orders, kitchen slips and bills for Hazrat Jee Restaurant',
-        theme_color: '#0f5b45',
-        background_color: '#f0f4f1',
+        description: 'Orders, tokens, stock, udhar and profit for Hazrat Jee – by Vyranium',
+        theme_color: '#17130f',
+        background_color: '#17130f',
         display: 'standalone',
         orientation: 'portrait',
         start_url: './',
@@ -62,7 +67,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        globIgnores: ['updates/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
       },
@@ -72,4 +78,4 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
   },
-});
+}));

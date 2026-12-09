@@ -2,11 +2,12 @@
  * Local database for the Android and iPhone apps: SQLite.
  * (See store.ts for what each function does.)
  */
+import { BRAND } from '../brand';
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite';
 import type { BaseDoc, Collection } from '../core/types';
 import { dayOf, type DirtyDoc, type Store } from './store';
 
-const DB_NAME = 'hazratjeepos';
+const DB_NAME = BRAND.db;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS docs (
@@ -70,6 +71,10 @@ export async function createSqliteStore(): Promise<Store> {
 
     async ordersBetween<T extends BaseDoc>(from: string, to: string) {
       const r = await rows("SELECT data FROM docs WHERE col = 'orders' AND day >= ? AND day <= ?", [from, to]);
+      return r.map((x) => parse<T>(x)).filter((d) => !d.deleted);
+    },
+    async between<T extends BaseDoc>(col: Collection, from: string, to: string) {
+      const r = await rows('SELECT data FROM docs WHERE col = ? AND day >= ? AND day <= ?', [col, from, to]);
       return r.map((x) => parse<T>(x)).filter((d) => !d.deleted);
     },
 
