@@ -56,9 +56,9 @@ export function withoutLogo(slip: Slip, cfg: Pick<PrinterConfig, 'logo'>): Slip 
   return { ...slip, lines: slip.lines.filter((l) => l.t !== 'logo') };
 }
 
-/** How wide the logo prints: two-thirds of 80 mm paper, three-quarters of 58 mm. */
+/** How wide the logo prints: about half of 80 mm paper, three-fifths of 58 mm (less paper, still clear). Same as the on-screen preview. */
 export function logoDots(paper: 58 | 80): number {
-  return paper === 80 ? 384 : 288;
+  return paper === 80 ? 312 : 240;
 }
 
 const logoCache = new Map<string, HTMLCanvasElement>();

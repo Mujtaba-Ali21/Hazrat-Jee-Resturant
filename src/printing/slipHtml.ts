@@ -26,7 +26,7 @@ export function slipsToHtml(slips: Slip[], paper: 58 | 80): string {
   .x2 { font-size: ${((widthMm / cols / 0.6) * 2).toFixed(2)}mm; }
   .x3 { font-size: ${((widthMm / cols / 0.6) * 3).toFixed(2)}mm; line-height: 1.1; }
   .sm { font-size: ${(widthMm / smallColumnsFor(paper) / 0.6).toFixed(2)}mm; }
-  .logo { text-align: center; padding: 1mm 0 2mm; } .logo img { width: ${paper === 80 ? 48 : 36}mm; image-rendering: pixelated; }
+  .logo { text-align: center; padding: 1mm 0 2mm; } .logo img { width: ${paper === 80 ? 39 : 30}mm; image-rendering: pixelated; }
 </style></head><body>${pages}</body></html>`;
 }
 
