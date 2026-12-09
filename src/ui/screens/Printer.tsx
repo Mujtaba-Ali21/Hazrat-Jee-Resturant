@@ -134,6 +134,18 @@ export function PrinterScreen() {
             <span className="radio">{cfg.kind === k && <i />}</span>
           </button>
         ))}
+        {/* The others exist too – just not on this device (a browser can't reach WiFi / USB printers). */}
+        {(['tcp', 'usb', 'classic', 'ble'] as PrinterKind[]).filter((k) => !kindsAvailable().includes(k)).map((k) => (
+          <div key={k} className="kind off" aria-disabled="true">
+            <span className="kind-ic">
+              <Icon name={KINDS[k].icon} size={22} />
+            </span>
+            <span className="kind-t">
+              <b>{KINDS[k].title}</b>
+              <small>{k === 'classic' || k === 'usb' ? 'In the Android app (tablet / phone).' : isNative ? 'Not on this phone.' : 'In the installed app (Android tablet / iPhone) – a browser cannot reach this printer.'}</small>
+            </span>
+          </div>
+        ))}
       </Section>
 
       {cfg.kind === 'ble' && (

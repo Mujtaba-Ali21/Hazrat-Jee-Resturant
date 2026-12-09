@@ -1,6 +1,6 @@
 /**
  * Owner screens added for the restaurants:
- *   • Day menu   – biryani / pulao / nashta in the day, the full menu in the evening
+ *   • Shifts     – day shift (biryani / pulao / nashta menu) and evening shift (full menu); PIN to change
  *   • Bill look  – the logo on the bill (the brand's, your own picture, or none), per-printer switch
  *   • Updates    – app updates over WiFi (see data/updates.ts)
  */
@@ -17,6 +17,7 @@ import { L, Page, Row, Section, Seg, Switch, useT } from '../components/bits';
 import { FoodImage } from '../components/Food';
 import { Icon } from '../components/Icon';
 import { SlipView } from '../components/SlipView';
+import { ConfirmPinSheet } from './Pin';
 
 /* ───────────────────────────── Day menu ───────────────────────────── */
 
@@ -29,10 +30,16 @@ export function DayMenuScreen() {
   const categories = useApp((s) => s.categories);
   const saveShop = useApp((s) => s.saveShop);
   const saveDocs = useApp((s) => s.saveDocs);
+  const switchShift = useApp((s) => s.switchShift);
+  useApp((s) => s.shiftManual);
+  useApp((s) => s.clockTick);
+  const now = useApp((s) => s.shiftNow)();
   const open = useApp((s) => s.open);
+  const say = useApp((s) => s.say);
   const t = useT();
   const s: ShiftSettings = { ...DEFAULT_SHIFTS, ...shop.shifts };
-  const set = (p: Partial<ShiftSettings>) => saveShop({ shifts: { ...s, ...p } });
+  const [hours, setHours] = useState({ dayFrom: s.dayFrom, dayTo: s.dayTo });
+  const [ask, setAsk] = useState<null | { title: string; ur: string; run: () => void }>(null);
   const [show, setShow] = useState<'day' | 'all'>('day');
   const [q, setQ] = useState('');
   const ql = q.trim().toLowerCase();
@@ -44,47 +51,74 @@ export function DayMenuScreen() {
   const onDay = (i: Item) => i.shift === 'day' || i.shift === 'both';
   const dayCount = items.filter((i) => !i.deleted && onDay(i)).length;
   const unpriced = items.filter((i) => !i.deleted && onDay(i) && !i.sizes.some((z) => z.price > 0)).length;
+  const hoursChanged = hours.dayFrom !== s.dayFrom || hours.dayTo !== s.dayTo;
+  const dayName = t(s.dayName || 'Day shift', s.dayNameUr || 'دن کی شفٹ');
+
+  // Every change here asks for the owner PIN first.
+  const confirm = (title: string, ur: string, run: () => void) => setAsk({ title, ur, run });
 
   return (
-    <Page title="Day menu" ur="دن کا مینو">
+    <Page title="Shifts" ur="شفٹ">
       <p className="muted pad">
-        {t('In the day the counter shows only the day menu: items marked "Day" (biryani, pulao…) and "Both" (cold drinks, raita…). In the evening it shows the full menu – everything except day-only items.',
-          'دن میں صرف دن کا مینو: "دن" والے آئٹم (بریانی، پلاؤ…) اور "دونوں" والے (کولڈ ڈرنک، رائتہ…)۔ شام کو پورا مینو – سوائے صرف دن والے آئٹمز کے۔')}
+        {t('Day shift: the counter shows only the day menu (biryani, pulao, nashta, cold drinks…). Evening shift: the full menu. The shift changes by itself at the times below; only the owner can change it by hand, with the PIN.',
+          'دن کی شفٹ: کاؤنٹر پر صرف دن کا مینو (بریانی، پلاؤ، ناشتہ، کولڈ ڈرنک…)۔ شام کی شفٹ: پورا مینو۔ شفٹ نیچے دیے وقت پر خود بدلتی ہے؛ ہاتھ سے صرف مالک پن کے ساتھ بدل سکتا ہے۔')}
       </p>
-      <Section title="Switch" ur="سوئچ">
-        <Row title="Use a day menu" ur="دن کا مینو استعمال کریں" hint={s.on ? t('A Day / Full menu switch shows on the order screen', 'آرڈر اسکرین پر دن / پورا مینو کا بٹن') : t('Off – one menu all day', 'بند – سارا دن ایک مینو')}>
-          <Switch on={s.on} onChange={(v) => set({ on: v })} label="Day menu" />
+
+      <Section title="Shifts" ur="شفٹ">
+        <Row title="Use day and evening shifts" ur="دن اور شام کی شفٹ" hint={s.on ? t('On', 'آن') : t('Off – one menu all day', 'بند – سارا دن ایک مینو')}>
+          <Switch on={s.on} onChange={(v) => confirm(v ? 'Turn shifts on' : 'Turn shifts off', v ? 'شفٹ آن کریں' : 'شفٹ بند کریں', () => saveShop({ shifts: { ...s, on: v } }))} label="Shifts" />
         </Row>
-        {s.on && (
-          <>
-            <Row title="Follow the clock" ur="گھڑی کے حساب سے" hint={s.auto ? `${t('Day menu', 'دن کا مینو')} ${hoursText(s.dayFrom, s.dayTo)}` : t('Switched by hand only', 'صرف ہاتھ سے')}>
-              <Switch on={s.auto} onChange={(v) => set({ auto: v })} label="Follow the clock" />
-            </Row>
-            {s.auto && (
-              <div className="srow col">
-                <div className="srow-text"><div className="srow-title"><b>{t('Day menu from', 'دن کا مینو کب سے')}</b></div></div>
-                <select className="input" value={s.dayFrom} onChange={(e) => set({ dayFrom: Number(e.target.value) })}>
-                  {HOURS.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
-                </select>
-                <div className="srow-text"><div className="srow-title"><b>{t('until', 'کب تک')}</b></div></div>
-                <select className="input" value={s.dayTo} onChange={(e) => set({ dayTo: Number(e.target.value) })}>
-                  {HOURS.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
-                </select>
-              </div>
-            )}
-            <Row title="Lock the switch" ur="سوئچ لاک کریں" hint={s.lock ? t('Only the owner (PIN) can switch by hand', 'صرف مالک (پن) ہاتھ سے بدل سکتا ہے') : t('The cashier can switch by hand', 'کیشیئر ہاتھ سے بدل سکتا ہے')}>
-              <Switch on={s.lock} onChange={(v) => set({ lock: v })} label="Lock" />
+      </Section>
+
+      {s.on && (
+        <>
+          <div className="shiftnow">
+            <span className="l">{t('Shift now', 'ابھی کی شفٹ')}</span>
+            <div className="shift-seg big" role="radiogroup" aria-label="Shift now">
+              {(['day', 'night'] as const).map((sh) => (
+                <button key={sh} role="radio" aria-checked={now === sh} className={now === sh ? 'on' : ''}
+                  onClick={() => now !== sh && confirm(sh === 'day' ? 'Start the day shift' : 'Start the evening shift', sh === 'day' ? 'دن کی شفٹ شروع کریں' : 'شام کی شفٹ شروع کریں', () => { switchShift(sh); say(t('Shift changed.', 'شفٹ بدل گئی۔')); })}>
+                  <Icon name={sh === 'day' ? 'sun' : 'moon'} size={18} fill={now === sh} />
+                  <span>{sh === 'day' ? dayName : t('Evening shift', 'شام کی شفٹ')}</span>
+                </button>
+              ))}
+            </div>
+            <span className="s">{s.auto ? t(`Changes by itself: day shift ${hoursText(s.dayFrom, s.dayTo)}`, `خود بدلتی ہے: دن کی شفٹ ${hoursText(s.dayFrom, s.dayTo)}`) : t('Changes only by hand', 'صرف ہاتھ سے بدلتی ہے')}</span>
+          </div>
+
+          <Section title="Shift hours" ur="شفٹ کے اوقات">
+            <Row title="Change by itself at these times" ur="ان اوقات پر خود بدلے" hint={s.auto ? t('On', 'آن') : t('Off', 'بند')}>
+              <Switch on={s.auto} onChange={(v) => confirm('Shift times', 'شفٹ کے اوقات', () => saveShop({ shifts: { ...s, auto: v } }))} label="Follow the clock" />
             </Row>
             <div className="srow col">
-              <div className="srow-text"><div className="srow-title"><b>{t('Name on the switch', 'بٹن پر نام')}</b></div></div>
+              <div className="hours2">
+                <label><span>{t('Day shift starts', 'دن کی شفٹ شروع')}</span>
+                  <select className="input" value={hours.dayFrom} onChange={(e) => setHours({ ...hours, dayFrom: Number(e.target.value) })}>
+                    {HOURS.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
+                  </select>
+                </label>
+                <label><span>{t('Evening shift starts', 'شام کی شفٹ شروع')}</span>
+                  <select className="input" value={hours.dayTo} onChange={(e) => setHours({ ...hours, dayTo: Number(e.target.value) })}>
+                    {HOURS.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
+                  </select>
+                </label>
+              </div>
+              {hoursChanged && (
+                <button className="btn primary block" onClick={() => confirm('Save shift hours', 'شفٹ کے اوقات محفوظ کریں', () => saveShop({ shifts: { ...s, ...hours } }))}>
+                  <Icon name="lock-simple" size={16} fill /> {t('Save hours', 'اوقات محفوظ کریں')}
+                </button>
+              )}
+            </div>
+            <div className="srow col">
+              <div className="srow-text"><div className="srow-title"><b>{t('Name of the day shift', 'دن کی شفٹ کا نام')}</b></div></div>
               <div className="two-in">
-                <input className="input" value={s.dayName ?? ''} placeholder="Day menu" maxLength={16} onChange={(e) => set({ dayName: e.target.value })} />
-                <input className="input ur-input" dir="rtl" value={s.dayNameUr ?? ''} placeholder="دن کا مینو" maxLength={16} onChange={(e) => set({ dayNameUr: e.target.value })} />
+                <input className="input" value={s.dayName ?? ''} placeholder="Day shift" maxLength={16} onChange={(e) => saveShop({ shifts: { ...s, dayName: e.target.value } })} />
+                <input className="input ur-input" dir="rtl" value={s.dayNameUr ?? ''} placeholder="دن کی شفٹ" maxLength={16} onChange={(e) => saveShop({ shifts: { ...s, dayNameUr: e.target.value } })} />
               </div>
             </div>
-          </>
-        )}
-      </Section>
+          </Section>
+        </>
+      )}
 
       <Section title="What is on the day menu" ur="دن کے مینو میں کیا ہے" hint={unpriced ? t(`${unpriced} day items have no price yet – they stay hidden until you set one (Menu → item).`, `${unpriced} آئٹمز کی ابھی قیمت نہیں – قیمت ڈالنے تک نہیں دکھیں گے۔`) : undefined}>
         <Seg value={show} onChange={setShow} className="full" options={[
@@ -111,6 +145,8 @@ export function DayMenuScreen() {
         </div>
         <button className="btn2" onClick={() => open({ name: 'item' })}><Icon name="plus" size={16} /> {t('New item (e.g. Halwa Puri)', 'نیا آئٹم (مثلاً حلوہ پوری)')}</button>
       </Section>
+
+      <ConfirmPinSheet open={!!ask} title={ask?.title ?? ''} ur={ask?.ur} onClose={() => setAsk(null)} onOk={() => ask?.run()} />
     </Page>
   );
 }

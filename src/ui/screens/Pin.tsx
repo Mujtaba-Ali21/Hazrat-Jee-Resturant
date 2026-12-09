@@ -283,3 +283,39 @@ export function ChangePinSheet({ open, onClose }: { open: boolean; onClose: () =
     </Sheet>
   );
 }
+
+/**
+ * Ask for the owner PIN before an important change (switching the shift, changing
+ * its hours). With no PIN set, it asks "Are you sure?" instead.
+ */
+export function ConfirmPinSheet({ open, title, ur, onClose, onOk }: { open: boolean; title: string; ur?: string; onClose: () => void; onOk: () => void }) {
+  const shop = useApp((s) => s.shop);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setError(null);
+    onClose();
+  };
+  if (!shop?.pin) {
+    return (
+      <Sheet open={open} onClose={close} title={title} titleUr={ur}
+        foot={<button className="btn primary block" onClick={() => { onOk(); close(); }}>Yes, change it</button>}>
+        <p className="muted">No owner PIN is set, so anyone can do this. Set one in Settings → Owner PIN.</p>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open={open} onClose={close} title={title} titleUr={ur} tall>
+      <PinPad
+        title="Owner PIN to confirm"
+        ur="تصدیق کے لیے مالک کا پن"
+        error={error}
+        length={guessLength(shop.pin)}
+        onDone={(pin) => {
+          if (!checkPin(pin, shop.pin)) return setError('Wrong PIN – try again.');
+          onOk();
+          close();
+        }}
+      />
+    </Sheet>
+  );
+}

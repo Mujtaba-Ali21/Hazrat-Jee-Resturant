@@ -9,7 +9,7 @@
  */
 import type { Item, Shift, ShiftSettings } from './types';
 
-export const DEFAULT_SHIFTS: ShiftSettings = { on: false, auto: true, dayFrom: 8, dayTo: 16, lock: false, dayName: 'Day menu', dayNameUr: 'دن کا مینو' };
+export const DEFAULT_SHIFTS: ShiftSettings = { on: false, auto: true, dayFrom: 8, dayTo: 16, lock: false, dayName: 'Day shift', dayNameUr: 'دن کی شفٹ' };
 
 /** Which menu the clock says it is. */
 export function shiftByClock(s: ShiftSettings, at: number): Shift {

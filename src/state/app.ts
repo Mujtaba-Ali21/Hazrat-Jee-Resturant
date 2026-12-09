@@ -179,7 +179,7 @@ interface AppState {
   setUdhar(partyId: string | null, paidNow?: number): void;
   /** The menu showing now ('day' / 'night'), or null when the shop has one menu. */
   shiftNow(): Shift | null;
-  /** Switch the menu by hand (asks for the PIN when the owner locked it). Returns false when it needs the PIN first. */
+  /** Change the shift by hand (Settings → Shifts, after the owner PIN). */
   switchShift(shift: Shift): boolean;
   /** Look for an app update now (and download it). */
   checkUpdate(manual?: boolean): Promise<void>;
@@ -567,12 +567,11 @@ export const useApp = create<AppState>()((set, get) => ({
   switchShift(shift) {
     const s = get().shop?.shifts;
     if (!s?.on) return true;
-    if (s.lock && !get().isUnlocked()) return false;
     const now = Date.now();
     const manual = { shift, until: nextChange(s, now) };
     set({ shiftManual: manual });
     void openStore().then((db) => db.setMeta('shiftManual', manual));
-    void repo.log({ at: now, kind: 'menu', text: `Switched to the ${shift === 'day' ? (s.dayName || 'day menu') : 'evening menu'}`, by: get().cashier || undefined }, get().shop?.dayStartHour);
+    void repo.log({ at: now, kind: 'menu', text: `Shift changed to ${shift === 'day' ? (s.dayName || 'day shift') : 'evening shift'}`, by: get().cashier || undefined }, get().shop?.dayStartHour);
     return true;
   },
 

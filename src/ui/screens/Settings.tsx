@@ -8,7 +8,7 @@ import { buildSlips, groupLines, issueTokens } from '../../core/slips';
 import type { Order, PayMethod, SlipMode } from '../../core/types';
 import { useApp } from '../../state/app';
 import type { SyncInfo } from '../../sync/sync';
-import { Field, Page, Row, Section, Seg, Switch, Ur } from '../components/bits';
+import { Field, L, Page, Row, Section, Seg, Switch, Ur, useT } from '../components/bits';
 import { hoursText } from '../../core/shifts';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
@@ -17,7 +17,7 @@ import { ChangePinSheet } from './Pin';
 import { PAY_LABEL } from './Order';
 import { printerName } from './Printer';
 import { useSync } from './Backup';
-import { licenceText } from './Licence';
+import { licenceText, licenceTextUr } from './Licence';
 
 export const THEMES: { id: string; name: string; colors: [string, string] }[] = [
   { id: 'crispy', name: 'Crispy Bite', colors: ['#141414', '#f26b1d'] },
@@ -32,6 +32,7 @@ export const THEMES: { id: string; name: string; colors: [string, string] }[] = 
 const HOURS = [0, 2, 3, 4, 5, 6];
 
 export function SettingsScreen() {
+  const t = useT();
   const shop = useApp((s) => s.shop)!;
   const printer = useApp((s) => s.printer);
   const saveShop = useApp((s) => s.saveShop);
@@ -65,15 +66,15 @@ export function SettingsScreen() {
         <button className="banner warn" onClick={() => setPin(true)}>
           <Icon name="lock-key" size={22} />
           <span className="tx">
-            <b>Set an owner PIN</b>
-            <span>Without it, anyone can see sales and change prices.</span>
+            <b><L en="Set an owner PIN" ur="مالک کا پن لگائیں" /></b>
+            <span>{t('Without it, anyone can see sales and change prices.', 'اس کے بغیر کوئی بھی سیل دیکھ اور قیمتیں بدل سکتا ہے۔')}</span>
           </span>
           <Icon name="caret-right" size={16} />
         </button>
       )}
 
       <Section title="Licence" ur="لائسنس">
-        <Row title={licenceText(licence, ordersToday)} hint={licence.demo ? 'Tap to enter your licence code' : licence.id ? `Licence ${licence.id}` : undefined} onClick={() => open({ name: 'licence' })} chevron />
+        <Row title={t(licenceText(licence, ordersToday), licenceTextUr(licence, ordersToday))} hint={licence.demo ? t('Tap to enter your licence code', 'لائسنس کوڈ ڈالنے کے لیے دبائیں') : licence.id ? `Licence ${licence.id}` : undefined} onClick={() => open({ name: 'licence' })} chevron />
       </Section>
 
       <Section title="Shop" ur="دکان">
@@ -84,10 +85,11 @@ export function SettingsScreen() {
           onClick={() => (licence.locked.some((k) => k === 'nameEn' || k === 'nameUr') ? useApp.getState().say('The shop name is set by Vyranium.', 'error') : setNames(true))}
           chevron
         />
-        <div className="srow">
+        <div className="srow col">
           <div className="srow-text">
             <div className="srow-title">
               <b>Colours</b>
+              <Ur>رنگ</Ur>
             </div>
           </div>
           <div className="themes">
@@ -102,8 +104,8 @@ export function SettingsScreen() {
             ))}
           </div>
         </div>
-        <Row title="Language on this device" ur="زبان" hint="English, Urdu, or both. Each phone / laptop can choose its own.">
-          <Seg value={lang} onChange={(v) => void setLang(v)} options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'اردو' }, { value: 'both', label: 'Both' }]} />
+        <Row col title="Language on this device" ur="زبان" hint="English, Urdu, or both. Each phone / laptop can choose its own.">
+          <Seg value={lang} onChange={(v) => void setLang(v)} className="full langseg" options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'اردو' }, { value: 'both', label: 'English + اردو' }]} />
         </Row>
         <Row title="Who is at the counter" ur="کیشیئر" hint={cashier ? `${cashier} – printed on bills, shown in Insights` : 'Type a name – shows who took each order'}>
           <input className="input cashier-in" value={cashierDraft} placeholder="Name" onChange={(e) => setCashierDraft(e.target.value)} onBlur={() => cashierDraft !== cashier && void setCashier(cashierDraft)} />
@@ -172,7 +174,7 @@ export function SettingsScreen() {
       </Section>
 
       <Section title="Menu and udhar" ur="مینو اور ادھار">
-        <Row title="Day menu" ur="دن کا مینو" hint={shop.shifts?.on ? `On · ${shop.shifts.auto ? `day menu ${hoursText(shop.shifts.dayFrom, shop.shifts.dayTo)}` : 'switched by hand'}${shop.shifts.lock ? ' · locked' : ''}` : 'Off – one menu all day'} onClick={() => open({ name: 'dayMenu' })} chevron />
+        <Row title="Shifts (day menu)" ur="شفٹ (دن کا مینو)" hint={shop.shifts?.on ? `On · day shift ${hoursText(shop.shifts.dayFrom, shop.shifts.dayTo)}${shop.shifts.auto ? '' : ' · changed by hand'} · PIN to change` : 'Off – one menu all day'} onClick={() => open({ name: 'dayMenu' })} chevron />
         <Row title="Udhar at checkout" ur="آرڈر پر ادھار" hint={shop.udhar ? 'On – "Udhar" is a way to pay; it goes on the customer\u2019s khata' : 'Off'}>
           <Switch on={!!shop.udhar} onChange={(v) => saveShop({ udhar: v })} label="Udhar" />
         </Row>

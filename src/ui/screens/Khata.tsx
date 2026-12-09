@@ -286,8 +286,16 @@ export function UdharPicker({ total }: { total: number }) {
       {over && <div className="warnline"><Icon name="warning" size={15} /> {t('Over this customer’s udhar limit', 'اس گاہک کی ادھار حد سے زیادہ')} ({rs(chosen!.party.limit!)})</div>}
       {chosen && (
         <div className="paidnow">
-          <span><L en="Paid now (rest on khata)" ur="ابھی دیے (باقی کھاتے میں)" /></span>
-          <input className="input num" inputMode="numeric" placeholder="0" value={paidNow || ''} onChange={(e) => setUdhar(chosen.party.id, Math.min(total, Number(e.target.value.replace(/\D/g, '')) || 0))} />
+          <div className="lab"><L en="Paying something now?" ur="ابھی کچھ دے رہے ہیں؟" /></div>
+          <div className="qchips">
+            <button className={`qchip ${!paidNow ? 'on' : ''}`} onClick={() => setUdhar(chosen.party.id, 0)}>{t('No – all udhar', 'نہیں – سب ادھار')}</button>
+            <button className={`qchip ${paidNow === Math.round(total / 2) ? 'on' : ''}`} onClick={() => setUdhar(chosen.party.id, Math.round(total / 2))}>{t('Half', 'آدھا')} {rs(Math.round(total / 2))}</button>
+            <input className="input num pn-in" inputMode="numeric" placeholder={t('Other Rs', 'رقم')} value={paidNow && paidNow !== Math.round(total / 2) ? paidNow : ''} onChange={(e) => setUdhar(chosen.party.id, Math.min(total, Number(e.target.value.replace(/\D/g, '')) || 0))} />
+          </div>
+          <div className="pn-sum">
+            <span>{t('Paid now', 'ابھی دیے')} <b className="num">{rs(paidNow)}</b></span>
+            <span>{t('On khata', 'کھاتے میں')} <b className="num neg">{rs(total - paidNow)}</b></span>
+          </div>
         </div>
       )}
       <PartySheet key={q} open={adding} kind="customer" initialName={/^[\d\s+-]+$/.test(q.trim()) ? undefined : q.trim()} onClose={() => setAdding(false)} onSaved={(p) => setUdhar(p.id, paidNow)} />

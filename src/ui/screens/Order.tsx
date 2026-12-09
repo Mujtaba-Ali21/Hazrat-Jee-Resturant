@@ -16,7 +16,7 @@ import { ORDER_SLIP_KEY, groupLines, tokenLabel } from '../../core/slips';
 import type { Item, OptionGroup, PayMethod } from '../../core/types';
 import { useApp } from '../../state/app';
 import { L, Ur, Seg, usePress, useT } from '../components/bits';
-import { hoursText, onShift } from '../../core/shifts';
+import { onShift } from '../../core/shifts';
 import { FoodImage } from '../components/Food';
 import { Icon } from '../components/Icon';
 import { LicenceBar } from './Licence';
@@ -94,8 +94,6 @@ export function OrderScreen() {
       <LicenceBar />
       <UpdateBar />
 
-      {shifts?.on && <ShiftSwitch />}
-
       {q !== null ? (
         <div className="searchbar">
           <Icon name="magnifying-glass" size={18} />
@@ -103,6 +101,7 @@ export function OrderScreen() {
         </div>
       ) : (
         <nav className="chips" aria-label="Menu groups">
+          {shifts?.on && <ShiftChip />}
           <button className={`chip ${curCat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>
             <L en="All" ur="سب" />
           </button>
@@ -183,41 +182,18 @@ export function Logo() {
   );
 }
 
-/**
- * Day menu / evening menu switch (Settings → Day menu). Follows the clock by itself;
- * a tap switches by hand until the next change-over. Locked → only the owner (PIN).
- */
-function ShiftSwitch() {
+/** Which shift is on (read only – the owner changes it in Settings → Shifts). */
+function ShiftChip() {
   const s = useApp((x) => x.shop?.shifts)!;
   useApp((x) => x.shiftManual);
   useApp((x) => x.clockTick);
   const shift = useApp((x) => x.shiftNow)();
-  const switchShift = useApp((x) => x.switchShift);
-  const say = useApp((x) => x.say);
-  const open = useApp((x) => x.open);
   const t = useT();
-  const pick = (to: 'day' | 'night') => {
-    if (to === shift) return;
-    if (!switchShift(to)) {
-      say(t('The menu switch is locked. Ask the owner.', 'مینو بدلنا لاک ہے۔ مالک سے کہیں۔'), 'error');
-      open({ name: 'pin' });
-    }
-  };
   return (
-    <div className="shiftbar">
-      <div className="shift-seg" role="radiogroup" aria-label="Menu">
-        <button role="radio" aria-checked={shift === 'day'} className={shift === 'day' ? 'on' : ''} onClick={() => pick('day')}>
-          <Icon name="sun" size={17} fill={shift === 'day'} /> <L en={s.dayName || 'Day menu'} ur={s.dayNameUr || 'دن کا مینو'} />
-        </button>
-        <button role="radio" aria-checked={shift === 'night'} className={shift === 'night' ? 'on' : ''} onClick={() => pick('night')}>
-          <Icon name="moon" size={17} fill={shift === 'night'} /> <L en="Full menu" ur="پورا مینو" />
-        </button>
-      </div>
-      <span className="shift-meta">
-        {s.lock && <Icon name="lock-simple" size={12} fill />}
-        {s.auto ? <span className="num">{hoursText(s.dayFrom, s.dayTo)}</span> : t('by hand', 'ہاتھ سے')}
-      </span>
-    </div>
+    <span className={`shiftchip ${shift}`} title="Shift">
+      <Icon name={shift === 'day' ? 'sun' : 'moon'} size={15} fill />
+      {shift === 'day' ? t(s.dayName || 'Day shift', s.dayNameUr || 'دن کی شفٹ') : t('Evening', 'شام')}
+    </span>
   );
 }
 
@@ -283,7 +259,7 @@ function ItemCard({ item, onOptions }: { item: Item; onOptions: () => void }) {
       </button>
       {qty > 0 && (
         <>
-          <span className="badge">{qty}</span>
+          <span key={qty} className="badge">{qty}</span>
           <button className="minus" onClick={() => minusItem(item.id)} aria-label={`Remove one ${item.nameEn}`}>
             <Icon name="minus" size={16} />
           </button>

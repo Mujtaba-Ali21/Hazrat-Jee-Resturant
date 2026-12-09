@@ -46,7 +46,7 @@ export function seedShop(): ShopSettings {
     pin: null,
     deliveryFee: 0,
     lang: 'both',
-    shifts: { on: true, auto: true, dayFrom: 8, dayTo: 16, lock: false, dayName: 'Day menu', dayNameUr: 'دن کا مینو' },
+    shifts: { on: true, auto: true, dayFrom: 8, dayTo: 16, lock: false, dayName: 'Day shift', dayNameUr: 'دن کی شفٹ' },
     slipLogo: 'brand',
     udhar: true,
   };

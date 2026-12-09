@@ -110,6 +110,7 @@ export function Row({
   children,
   onClick,
   chevron,
+  col,
 }: {
   title: ReactNode;
   ur?: string;
@@ -117,10 +118,12 @@ export function Row({
   children?: ReactNode;
   onClick?: () => void;
   chevron?: boolean;
+  /** Put the control under the text (wide controls on phones). */
+  col?: boolean;
 }) {
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag className={`srow ${onClick ? 'tap' : ''}`} onClick={onClick} type={onClick ? 'button' : undefined}>
+    <Tag className={`srow ${onClick ? 'tap' : ''} ${col ? 'col' : ''}`} onClick={onClick} type={onClick ? 'button' : undefined}>
       <div className="srow-text">
         <div className="srow-title">
           <b>{title}</b>
