@@ -9,7 +9,7 @@
  *   Print                → saves the order and prints one slip per product
  */
 import { BRAND } from '../../brand';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cartCount, cartTotal, defaultChoices, lineDetail, lineTotal, qtyInCart } from '../../core/cart';
 import { quickCash, rs } from '../../core/money';
 import { ORDER_SLIP_KEY, groupLines, tokenLabel } from '../../core/slips';
@@ -48,6 +48,7 @@ export function OrderScreen() {
   const [q, setQ] = useState<string | null>(null);
   const [optionsFor, setOptionsFor] = useState<{ item: Item; sizeId?: string } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const wide = useWide();
 
   // Items with no price yet (coming soon, or only used inside deals) stay off the order screen,
   // and so do items of the other menu (day / evening).
@@ -72,7 +73,7 @@ export function OrderScreen() {
   }, [visible, usedCats, categories, cat, ql]);
   const curCat = usedCats.some((c) => c.id === cat) ? cat : 'all';
 
-  return (
+  const screen = (
     <div className="screen order-screen">
       <header className="appbar">
         <Logo />
@@ -151,10 +152,17 @@ export function OrderScreen() {
         ))}
       </div>
 
-      {cart.length > 0 && <OrderBar onOpen={() => setCartOpen(true)} />}
+      {cart.length > 0 && !wide && <OrderBar onOpen={() => setCartOpen(true)} />}
 
       <OptionsSheet pick={optionsFor} onClose={() => setOptionsFor(null)} />
-      <CartSheet open={cartOpen && cart.length > 0} onClose={() => setCartOpen(false)} />
+      {!wide && <CartSheet open={cartOpen && cart.length > 0} onClose={() => setCartOpen(false)} />}
+    </div>
+  );
+  if (!wide) return screen;
+  return (
+    <div className="order-wide">
+      {screen}
+      {cart.length > 0 ? <CartSheet open panel onClose={() => {}} /> : <EmptyPanel />}
     </div>
   );
 }
@@ -516,8 +524,14 @@ function OptionsSheet({ pick, onClose }: { pick: { item: Item; sizeId?: string }
 
 /* ───────────────────────── The order (cart) sheet ───────────────────────── */
 
-function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * The open order. On phones it is a sheet that slides up from the dark bar; on
+ * tablets in landscape and computers (wide screens) it stays open as a panel on
+ * the right, like a real till.
+ */
+function CartSheet({ open, onClose, panel = false }: { open: boolean; onClose: () => void; panel?: boolean }) {
   const s = useApp();
+  const Wrap = panel ? PanelWrap : Sheet;
   const [typing, setTyping] = useState(false);
   const sub = cartTotal(s.cart);
   const fee = s.orderType === 'delivery' ? s.deliveryFee : 0;
@@ -546,7 +560,7 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const slipCount = groups.length + (s.shop?.billSlip ? 1 : 0) + (!s.shop?.billSlip && !groups.length && fridgeLines.length ? 1 : 0);
 
   return (
-    <Sheet
+    <Wrap
       open={open}
       onClose={onClose}
       className="cart-sheet"
@@ -745,8 +759,48 @@ function CartSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       )}
 
       <CashPad open={typing} total={total} onClose={() => setTyping(false)} onDone={(n) => s.setGiven(n > total ? n : null)} />
-    </Sheet>
+    </Wrap>
   );
+}
+
+/** The order as a fixed panel (wide screens): same parts as the sheet, always there. */
+function PanelWrap({ head, foot, children }: { open: boolean; onClose: () => void; className?: string; head?: ReactNode; foot?: ReactNode; children: ReactNode }) {
+  return (
+    <aside className="cart-panel" aria-label="Order">
+      <div className="cp-head">{head}</div>
+      <div className="cp-body">{children}</div>
+      <div className="cp-foot">{foot}</div>
+    </aside>
+  );
+}
+
+/** Empty order panel (wide screens, nothing tapped yet). */
+function EmptyPanel() {
+  const t = useT();
+  const next = useApp((s) => s.next.orderNo);
+  return (
+    <aside className="cart-panel empty-panel" aria-label="Order">
+      <div className="ep">
+        <Icon name="receipt" size={38} />
+        <b>{t('New order', 'نیا آرڈر')} <span className="num">#{next}</span></b>
+        <span>{t('Tap items on the left to add them.', 'آئٹم شامل کرنے کے لیے بائیں طرف دبائیں۔')}</span>
+      </div>
+    </aside>
+  );
+}
+
+/** True on tablets in landscape and computers: the order stays open on the right. */
+function useWide(): boolean {
+  const q = '(min-width: 820px) and (min-aspect-ratio: 5/4)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return !!wide;
 }
 
 /** Type any amount the customer handed over. */
