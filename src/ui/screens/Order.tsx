@@ -27,8 +27,9 @@ import { Sheet } from '../components/Sheet';
 
 export const PAY_LABEL: Record<PayMethod, { en: string; ur: string }> = {
   cash: { en: 'Cash', ur: 'کیش' },
-  jazzcash: { en: 'JazzCash', ur: 'جاز کیش' },
-  easypaisa: { en: 'Easypaisa', ur: 'ایزی پیسہ' },
+  online: { en: 'Online', ur: 'آن لائن' },
+  jazzcash: { en: 'Online', ur: 'آن لائن' },
+  easypaisa: { en: 'Online', ur: 'آن لائن' },
   card: { en: 'Card', ur: 'کارڈ' },
   udhar: { en: 'Udhar', ur: 'ادھار' },
 };
@@ -171,11 +172,12 @@ export function OrderScreen() {
     </div>
   );
   // Nothing picked yet: the menu gets the whole width; the order panel appears with the first item.
-  if (!wide || cart.length === 0) return screen;
+  // The same wrapper stays in both cases, so the menu keeps its scroll place when the panel appears.
+  const panel = wide && cart.length > 0;
   return (
-    <div className="order-wide">
+    <div className={`order-wrap ${panel ? 'order-wide' : ''}`}>
       {screen}
-      <CartSheet open panel onClose={() => {}} />
+      {panel && <CartSheet open panel onClose={() => {}} />}
     </div>
   );
 }
@@ -713,7 +715,7 @@ function CartSheet({ open, onClose, panel = false }: { open: boolean; onClose: (
           className="pay-seg"
           value={s.pay}
           onChange={s.setPay}
-          options={methods.map((m) => ({ value: m, label: t(PAY_LABEL[m].en, PAY_LABEL[m].ur), icon: m === 'cash' ? 'money' : m === 'udhar' ? 'notebook' : undefined }))}
+          options={methods.map((m) => ({ value: m, label: t(PAY_LABEL[m].en, PAY_LABEL[m].ur), icon: m === 'cash' ? 'money' : m === 'udhar' ? 'notebook' : m === 'card' ? undefined : 'device-mobile' }))}
         />
       )}
 

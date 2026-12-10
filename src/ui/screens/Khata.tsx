@@ -160,7 +160,7 @@ export function PartyScreen({ id }: { id: string }) {
 }
 
 function payName(p: LedgerEntry['pay'], t: ReturnType<typeof useT>): string {
-  return { cash: t('Cash', 'کیش'), jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: t('Card', 'کارڈ') }[p ?? 'cash'];
+  return { cash: t('Cash', 'کیش'), online: t('Online', 'آن لائن'), jazzcash: t('Online', 'آن لائن'), easypaisa: t('Online', 'آن لائن'), card: t('Card', 'کارڈ') }[p ?? 'cash'];
 }
 
 /** Received / paid / extra udhar for one khata. */
@@ -199,8 +199,7 @@ function MoneySheet({ open, type, party, owed, onClose }: { open: boolean; type:
       {type === 'paid' && (
         <Seg value={pay} onChange={setPay} className="full" options={[
           { value: 'cash', label: t('Cash', 'کیش'), icon: 'money' },
-          { value: 'jazzcash', label: 'JazzCash' },
-          { value: 'easypaisa', label: 'Easypaisa' },
+          { value: 'online', label: t('Online', 'آن لائن'), icon: 'device-mobile' },
         ]} />
       )}
       <div className="sec">
@@ -247,6 +246,8 @@ export function UdharPicker({ total }: { total: number }) {
   const ledger = useApp((s) => s.ledger);
   const partyId = useApp((s) => s.partyId);
   const paidNow = useApp((s) => s.paidNow);
+  const paidNowPay = useApp((s) => s.paidNowPay);
+  const online = useApp((s) => !!s.shop?.payMethods.some((m) => m !== 'cash' && m !== 'card' && m !== 'udhar'));
   const setUdhar = useApp((s) => s.setUdhar);
   const t = useT();
   const [q, setQ] = useState('');
@@ -261,6 +262,7 @@ export function UdharPicker({ total }: { total: number }) {
   return (
     <div className="sec udhar">
       <div className="lab"><L en="Udhar – whose khata?" ur="ادھار – کس کے کھاتے میں؟" /></div>
+      {!chosen && <p className="muted small">{t('Pick the customer. Next you can write if they pay part of it now – the rest goes on their khata, and they can pay it back in parts later.', 'گاہک چنیں۔ پھر لکھیں اگر کچھ ابھی دے رہے ہیں – باقی کھاتے میں جائے گا اور بعد میں قسطوں میں دے سکتے ہیں۔')}</p>}
       {chosen ? (
         <div className="uchosen">
           <span className="av">{chosen.party.name.slice(0, 1).toUpperCase()}</span>
@@ -292,6 +294,12 @@ export function UdharPicker({ total }: { total: number }) {
             <button className={`qchip ${paidNow === Math.round(total / 2) ? 'on' : ''}`} onClick={() => setUdhar(chosen.party.id, Math.round(total / 2))}>{t('Half', 'آدھا')} {rs(Math.round(total / 2))}</button>
             <input className="input num pn-in" inputMode="numeric" placeholder={t('Other Rs', 'رقم')} value={paidNow && paidNow !== Math.round(total / 2) ? paidNow : ''} onChange={(e) => setUdhar(chosen.party.id, Math.min(total, Number(e.target.value.replace(/\D/g, '')) || 0))} />
           </div>
+          {paidNow > 0 && online && (
+            <Seg value={paidNowPay} onChange={(v) => setUdhar(chosen.party.id, paidNow, v)} className="full pn-how" options={[
+              { value: 'cash', label: t('Paid in cash', 'کیش میں'), icon: 'money' },
+              { value: 'online', label: t('Paid online', 'آن لائن'), icon: 'device-mobile' },
+            ]} />
+          )}
           <div className="pn-sum">
             <span>{t('Paid now', 'ابھی دیے')} <b className="num">{rs(paidNow)}</b></span>
             <span>{t('On khata', 'کھاتے میں')} <b className="num neg">{rs(total - paidNow)}</b></span>

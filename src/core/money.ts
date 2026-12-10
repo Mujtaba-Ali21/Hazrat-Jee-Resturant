@@ -34,3 +34,17 @@ export function quickCash(total: number): number[] {
   if (next) out.push(next);
   return out;
 }
+
+/** Old JazzCash / Easypaisa payments count as Online. */
+export function payKey<P extends string>(p: P): P | 'online' {
+  return p === 'jazzcash' || p === 'easypaisa' ? 'online' : p;
+}
+
+/**
+ * How much of an order came in by each way of paying. An udhar order with part paid now
+ * is split: the part paid now under its way of paying, the rest under udhar.
+ */
+export function orderPayParts(o: { pay: string; total: number; paidNow?: number; paidNowPay?: string }): [string, number][] {
+  if (o.pay === 'udhar' && o.paidNow) return [[payKey(o.paidNowPay ?? 'cash'), o.paidNow], ['udhar', o.total - o.paidNow]];
+  return [[payKey(o.pay), o.total]];
+}

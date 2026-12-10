@@ -203,8 +203,9 @@ export interface SlipContext {
 
 const PAY_NAMES: Record<Order['pay'], string> = {
   cash: 'Cash',
-  jazzcash: 'JazzCash',
-  easypaisa: 'Easypaisa',
+  online: 'Online',
+  jazzcash: 'Online',
+  easypaisa: 'Online',
   card: 'Card',
   udhar: 'Udhar',
 };
@@ -416,7 +417,7 @@ function moneyBlock(order: Order, slipCount: number, hide: Set<string> = new Set
     if (order.given && order.given > order.total) out.push({ t: 'row', left: `Cash ${rs(order.given)}`, right: `Change ${rs(order.given - order.total)}` });
     else out.push({ t: 'row', left: 'Paid', right: 'Cash' });
   } else if (order.pay === 'udhar') {
-    if (order.paidNow) out.push({ t: 'row', left: 'Paid now', right: rs(order.paidNow) });
+    if (order.paidNow) out.push({ t: 'row', left: order.paidNowPay === 'online' ? 'Paid now (online)' : 'Paid now', right: rs(order.paidNow) });
     out.push({ t: 'row', left: 'UDHAR (pay later)', right: rs(order.total - (order.paidNow ?? 0)), bold: true });
   } else {
     out.push({ t: 'row', left: 'Paid by', right: PAY_NAMES[order.pay] });

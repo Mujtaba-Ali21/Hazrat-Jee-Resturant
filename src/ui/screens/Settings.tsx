@@ -58,12 +58,13 @@ export function SettingsScreen() {
 
   const togglePay = (m: PayMethod, on: boolean) => {
     const list = on ? [...shop.payMethods, m] : shop.payMethods.filter((x) => x !== m);
-    const order: PayMethod[] = ['cash', 'jazzcash', 'easypaisa', 'card'];
+    const order: PayMethod[] = ['cash', 'online', 'card'];
     saveShop({ payMethods: order.filter((x) => list.includes(x)) });
   };
 
   return (
-    <Page title="Settings" ur="سیٹنگز" right={shop.pin ? <button className="lockbtn" onClick={lockNow}><Icon name="lock-simple-open" size={15} fill /> Lock</button> : undefined}>
+    <Page title="Settings" ur="سیٹنگز" className="settings-page" right={shop.pin ? <button className="lockbtn" onClick={lockNow}><Icon name="lock-simple-open" size={15} fill /> Lock</button> : undefined}>
+      <div className="settings-cols">
       {!shop.pin && (
         <button className="banner warn" onClick={() => setPin(true)}>
           <Icon name="lock-key" size={22} />
@@ -180,7 +181,7 @@ export function SettingsScreen() {
 
       <Section title="Menu and udhar" ur="مینو اور ادھار">
         <Row title="Shifts (day menu)" ur="شفٹ (دن کا مینو)" hint={shop.shifts?.on ? `On · day shift ${hoursText(shop.shifts.dayFrom, shop.shifts.dayTo)}${shop.shifts.auto ? '' : ' · changed by hand'} · PIN to change` : 'Off – one menu all day'} onClick={() => open({ name: 'dayMenu' })} chevron />
-        <Row title="Udhar at checkout" ur="آرڈر پر ادھار" hint={shop.udhar ? 'On – "Udhar" is a way to pay; it goes on the customer\u2019s khata' : 'Off'}>
+        <Row title="Udhar at checkout" ur="آرڈر پر ادھار" hint={shop.udhar ? 'On – at checkout: all on khata, or part paid now. They can pay back in parts later.' : 'Off'}>
           <Switch on={!!shop.udhar} onChange={(v) => saveShop({ udhar: v })} label="Udhar" />
         </Row>
         <Row title="Udhar khata" ur="ادھار کھاتہ" hint="Customers who owe you, suppliers you owe" onClick={() => open({ name: 'khata' })} chevron />
@@ -212,8 +213,8 @@ export function SettingsScreen() {
             ))}
           </div>
         </div>
-        {(['jazzcash', 'easypaisa', 'card'] as PayMethod[]).map((m) => (
-          <Row key={m} title={`Accept ${PAY_LABEL[m].en}`} ur={PAY_LABEL[m].ur}>
+        {(['online', 'card'] as PayMethod[]).map((m) => (
+          <Row key={m} title={`Accept ${PAY_LABEL[m].en}`} ur={PAY_LABEL[m].ur} hint={m === 'online' ? 'JazzCash, Easypaisa, bank transfer' : undefined}>
             <Switch on={shop.payMethods.includes(m)} onChange={(v) => togglePay(m, v)} label={PAY_LABEL[m].en} />
           </Row>
         ))}
@@ -249,6 +250,7 @@ export function SettingsScreen() {
           </div>
         </div>
       </Section>
+      </div>
 
       <NamesSheet open={names} onClose={() => setNames(false)} />
       <BillTextSheet open={billText} onClose={() => setBillText(false)} />

@@ -4,7 +4,8 @@
  */
 import { lineTotal } from './cart';
 import { daysBetween } from './time';
-import type { Order, PayMethod } from './types';
+import { orderPayParts } from './money';
+import type { Order, PayTotals } from './types';
 
 export interface SalesSummary {
   total: number;
@@ -15,7 +16,7 @@ export interface SalesSummary {
   byHour: number[];
   /** Sales per business day, in date order. */
   byDay: { day: string; total: number; orders: number }[];
-  byPay: Record<PayMethod, number>;
+  byPay: PayTotals;
   /** Best sellers by pieces sold (all sizes together). */
   best: { itemId: string; nameEn: string; nameUr: string; qty: number; total: number }[];
   /** Tokens issued per counter (how busy each stall was). */
@@ -29,7 +30,7 @@ export function summarise(orders: Order[], fromDay: string, toDay: string): Sale
   const done = orders.filter((o) => o.status === 'done' && !o.deleted && o.day >= fromDay && o.day <= toDay);
   const byHour = new Array(24).fill(0) as number[];
   const byDayMap = new Map<string, { total: number; orders: number }>(daysBetween(fromDay, toDay).map((d) => [d, { total: 0, orders: 0 }]));
-  const byPay: Record<PayMethod, number> = { cash: 0, jazzcash: 0, easypaisa: 0, card: 0, udhar: 0 };
+  const byPay: PayTotals = { cash: 0, online: 0, card: 0, udhar: 0 };
   const best = new Map<string, SalesSummary['best'][number]>();
   const byCounter: Record<string, number> = {};
   const byStaff = new Map<string, { name: string; total: number; customers: number }>();
@@ -44,7 +45,7 @@ export function summarise(orders: Order[], fromDay: string, toDay: string): Sale
       d.total += o.total;
       d.orders += 1;
     }
-    byPay[o.pay] = (byPay[o.pay] ?? 0) + o.total;
+    for (const [k, v] of orderPayParts(o)) byPay[k as keyof PayTotals] = (byPay[k as keyof PayTotals] ?? 0) + v;
     for (const t of o.tokens) byCounter[t.counterId] = (byCounter[t.counterId] ?? 0) + 1;
     if (o.staff) {
       const st = byStaff.get(o.staff) ?? { name: o.staff, total: 0, customers: 0 };

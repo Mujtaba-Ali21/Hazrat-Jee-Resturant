@@ -12,7 +12,8 @@
  */
 import { lineTotal } from './cart';
 import { countDiffs, type CountDiff } from './inventory';
-import type { Category, Expense, ID, Item, LogEvent, Order, OrderType, PayMethod, StockItem, StockMove } from './types';
+import { orderPayParts } from './money';
+import type { Category, Expense, ID, Item, LogEvent, Order, OrderType, PayTotals, StockItem, StockMove } from './types';
 
 export interface Kpis {
   sales: number;
@@ -36,7 +37,7 @@ export interface Kpis {
   purchases: number;
   cancelled: number;
   cancelledValue: number;
-  byPay: Record<PayMethod, number>;
+  byPay: PayTotals;
   byType: Record<OrderType, { orders: number; sales: number }>;
 }
 
@@ -101,14 +102,14 @@ function kpis(orders: Order[], moves: StockMove[], expenses: Expense[], costs: R
   }
   const done = orders.filter((o) => !o.deleted && o.status === 'done' && inRange(o.day, from, to));
   const cancelledList = orders.filter((o) => !o.deleted && o.status === 'cancelled' && inRange(o.day, from, to));
-  const byPay = { cash: 0, jazzcash: 0, easypaisa: 0, card: 0, udhar: 0 } as Record<PayMethod, number>;
+  const byPay = { cash: 0, online: 0, card: 0, udhar: 0 } as PayTotals;
   const byType = { parcel: { orders: 0, sales: 0 }, eat: { orders: 0, sales: 0 }, delivery: { orders: 0, sales: 0 } } as Record<OrderType, { orders: number; sales: number }>;
   let sales = 0, cost = 0, costedSales = 0, items = 0, discounts = 0, deliveryFees = 0;
   for (const o of done) {
     sales += o.total;
     discounts += o.discount ?? 0;
     deliveryFees += o.deliveryFee ?? 0;
-    byPay[o.pay] = (byPay[o.pay] ?? 0) + o.total;
+    for (const [k, v] of orderPayParts(o)) byPay[k as keyof PayTotals] = (byPay[k as keyof PayTotals] ?? 0) + v;
     const t = (byType[o.type] ??= { orders: 0, sales: 0 });
     t.orders++;
     t.sales += o.total;

@@ -118,7 +118,7 @@ describe('slips', () => {
     expect(bill[0]).toBe('TEST SHOP');
     expect(bill).toContain('Token 31 - Fries');
     expect(bill).toContain('TOTAL | Rs 1,440');
-    expect(bill).toContain('Paid by | JazzCash');
+    expect(bill).toContain('Paid by | Online');
     expect(bill.join(' ')).toContain('Software by Vyranium');
   });
 
@@ -230,7 +230,7 @@ describe('time, money, pin, reports', () => {
     const s = summarise([a, b, c], '2026-10-18', '2026-10-18');
     expect(s.total).toBe(550);
     expect(s.orders).toBe(2);
-    expect(s.byPay.jazzcash).toBe(450);
+    expect(s.byPay.online).toBe(450);
     expect(s.cancelled).toBe(1);
     expect(percents([1, 1, 1])).toEqual([34, 33, 33]);
   });

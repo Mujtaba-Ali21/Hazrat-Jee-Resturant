@@ -296,34 +296,46 @@ function BuySheet({ onClose, first }: { onClose: () => void; first?: string }) {
   const base = useMoveBase();
   const t = useT();
   const [supplier, setSupplier] = useState('');
-  const [later, setLater] = useState(false);
+  const [payMode, setPayMode] = useState<'paid' | 'part' | 'later'>('paid');
+  const [partPaid, setPartPaid] = useState('');
+  const later = payMode !== 'paid';
   const suppliers = useApp((s) => s.parties).filter((p) => p.kind === 'supplier');
   const [rows, setRows] = useState([{ stockId: first ?? '', qty: '', cost: '' }]);
   const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const ok = rows.filter((r) => r.stockId && numIn(r.qty) > 0 && numIn(r.cost) >= 0);
   const total = ok.reduce((s, r) => s + numIn(r.cost), 0);
+  const paidNow = payMode === 'part' ? Math.min(Math.round(total), Math.round(numIn(partPaid))) : 0;
+  const owed = Math.round(total) - paidNow;
   const save = async () => {
     const b = base();
     const group = newId();
     await addMoves(ok.map((r) => ({ id: newId(), updatedAt: b.at, ...b, group, stockId: r.stockId, type: 'buy', qty: numIn(r.qty), cost: Math.round(numIn(r.cost)), ...(supplier.trim() ? { supplier: supplier.trim() } : {}) })));
     // Pay later: the bill goes on the supplier's khata.
-    if (later && supplier.trim() && total > 0) {
+    if (later && supplier.trim() && owed > 0) {
       const app = useApp.getState();
       const name = supplier.trim();
       const party = suppliers.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? (await app.saveParty({ kind: 'supplier', name }));
-      await app.addLedger({ partyId: party.id, type: 'udhar', amount: Math.round(total), moveGroup: group, note: ok.map((r) => stock.find((x) => x.id === r.stockId)?.nameEn).filter(Boolean).join(', ').slice(0, 60) });
+      const what = ok.map((r) => stock.find((x) => x.id === r.stockId)?.nameEn).filter(Boolean).join(', ');
+      await app.addLedger({ partyId: party.id, type: 'udhar', amount: owed, moveGroup: group, note: (paidNow ? `${what} (bill ${rs(total)}, paid ${rs(paidNow)})` : what).slice(0, 60) });
     }
-    useApp.getState().say(later ? t(`Saved – ${rs(total)} on ${supplier.trim()}'s khata`, `محفوظ – ${rs(total)} ادھار`) : t(`Saved – ${rs(total)} of stock`, `محفوظ – ${rs(total)}`));
+    useApp.getState().say(later ? t(`Saved – ${rs(owed)} on ${supplier.trim()}'s khata`, `محفوظ – ${rs(owed)} ادھار`) : t(`Saved – ${rs(total)} of stock`, `محفوظ – ${rs(total)}`));
     onClose();
   };
   return (
-    <Sheet open onClose={onClose} tall title={<L en="Stock came in" ur="مال آیا" />} foot={<button className="btn primary block" disabled={!ok.length || (later && !supplier.trim())} onClick={save}>{t('Save', 'محفوظ کریں')} · {rs(total)}</button>}>
+    <Sheet open onClose={onClose} tall title={<L en="Stock came in" ur="مال آیا" />} foot={<button className="btn primary block" disabled={!ok.length || (later && !supplier.trim()) || (payMode === 'part' && (paidNow <= 0 || owed <= 0))} onClick={save}>{t('Save', 'محفوظ کریں')} · {rs(total)}</button>}>
       <label className="fl"><span className="lab">{t('Supplier (optional)', 'سپلائر')}</span><input className="input" list="supplier-names" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder={t('e.g. Chicken wala', 'مثلاً چکن والا')} /></label>
       <datalist id="supplier-names">{suppliers.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-      <Seg value={later ? 'later' : 'paid'} onChange={(v) => setLater(v === 'later')} className="full" options={[
-        { value: 'paid', label: t('Paid now', 'ابھی دے دیے'), icon: 'money' },
-        { value: 'later', label: t('Pay later (udhar)', 'بعد میں (ادھار)'), icon: 'notebook' },
+      <Seg value={payMode} onChange={setPayMode} className="full" options={[
+        { value: 'paid', label: t('Paid all', 'پورے دیے'), icon: 'money' },
+        { value: 'part', label: t('Paid part', 'کچھ دیے') },
+        { value: 'later', label: t('All udhar', 'سب ادھار'), icon: 'notebook' },
       ]} />
+      {payMode === 'part' && (
+        <div className="paidnow">
+          <label className="fl"><span className="lab">{t('Paid now (Rs)', 'ابھی دیے')}</span><input className="input num" inputMode="numeric" value={partPaid} onChange={(e) => setPartPaid(e.target.value.replace(/\D/g, ''))} placeholder="Rs" /></label>
+          {total > 0 && <div className="pn-sum"><span>{t('Paid now', 'ابھی دیے')} <b className="num">{rs(paidNow)}</b></span><span>{t('On khata', 'کھاتے میں')} <b className="num neg">{rs(owed)}</b></span></div>}
+        </div>
+      )}
       {later && !supplier.trim() && <p className="small err">{t('Write the supplier\u2019s name – the udhar goes on their khata.', 'سپلائر کا نام لکھیں – ادھار اس کے کھاتے میں جائے گا۔')}</p>}
       {rows.map((r, i) => {
         const s = stock.find((x) => x.id === r.stockId);

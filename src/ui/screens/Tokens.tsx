@@ -2,6 +2,7 @@
  * Today's tokens: every order of the day, newest first.
  * Tap an order to see its slips, print one again, or cancel it (owner).
  */
+import { orderPayParts } from '../../core/money';
 import { typeLabel } from './Done';
 import { useEffect, useMemo, useState } from 'react';
 import { checkPin } from '../../core/pin';
@@ -44,7 +45,7 @@ export function TokensScreen() {
   );
   const done = orders.filter((o) => o.status === 'done');
   const total = done.reduce((s, o) => s + o.total, 0);
-  const cash = done.filter((o) => o.pay === 'cash').reduce((s, o) => s + o.total, 0);
+  const cash = done.reduce((s, o) => s + orderPayParts(o).filter(([k]) => k === 'cash').reduce((a, [, v]) => a + v, 0), 0);
   const opened = orders.find((o) => o.id === openId) ?? null;
 
   return (

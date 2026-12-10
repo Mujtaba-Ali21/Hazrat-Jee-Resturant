@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { LICENCE } from '../../config/licence';
 import type { LicenceStatus } from '../../core/licence';
 import { saveBackupFile } from '../../data/backup';
+import { JoinSheet, useSync } from './Backup';
 import { useApp } from '../../state/app';
 import { Page, Row, Section, useT } from '../components/bits';
 import { Icon } from '../components/Icon';
@@ -153,8 +154,12 @@ export function LicenceScreen() {
   const say = useApp((s) => s.say);
   const back = useApp((s) => s.back);
   const openScreen = useApp((s) => s.open);
+  const syncInfo = useSync();
+  const [join, setJoin] = useState(false);
+  const [shopCode, setShopCode] = useState('');
   return (
     <Page title="Licence" ur="لائسنس">
+      <JoinSheet open={join} code={shopCode} setCode={setShopCode} onClose={() => setJoin(false)} />
       <Section title="This app">
         <Row title={licenceText(L, ordersToday)} hint={L.id ? `Licence ${L.id} · ${PLAN[L.plan ?? 'monthly']}${L.name ? ` · ${L.name}` : ''}` : 'No licence code yet – this is the demo.'} />
         {L.demo && (
@@ -165,8 +170,18 @@ export function LicenceScreen() {
         )}
         {L.demo && (
           <Row
-            title="Already active on another phone of this shop?"
-            hint="Link this phone to that shop (Settings → Backup → Link to my shop, with its shop code) – the licence comes over by itself. Or paste the same code here: one code works on all the shop’s phones."
+            title="Already activated on another phone, tablet or the website?"
+            hint={syncInfo.shopCode ? `This device is in shop ${syncInfo.shopCode} – that one is probably in a different shop. Tap to link this device to the right shop with its shop code.` : 'Tap to link this device to that shop with its shop code (on that device: Settings → Backup). The licence comes over by itself.'}
+            onClick={() => setJoin(true)}
+            chevron
+          />
+        )}
+        {!L.demo && (
+          <Row
+            title="Use it on other devices"
+            hint={syncInfo.shopCode && syncInfo.status !== 'off'
+              ? `On the other phone, tablet or website: first screen → “Link to my shop” (or Settings → Backup → Link to my shop) → type ${syncInfo.shopCode}. The licence, menu and sales come over by themselves.`
+              : 'Turn on Online backup here first (Settings → Backup). Then link the other devices with this shop’s code – the licence goes to them by itself.'}
             onClick={() => openScreen({ name: 'backup' })}
             chevron
           />

@@ -11,7 +11,7 @@
 import { BRAND } from '../brand';
 import { create } from 'zustand';
 import { addLine, cartTotal, defaultChoices, makeLine, removeOneOfItem, setQty, type Pick } from '../core/cart';
-import { checkPin } from '../core/pin';
+import { checkPin, makePin } from '../core/pin';
 import { LICENCE } from '../config/licence';
 import type { LicenceState, LicenceStatus } from '../core/licence';
 import { buildSlips, type Slip, type SlipContext, type TokenState } from '../core/slips';
@@ -134,6 +134,8 @@ interface AppState {
   /** Udhar at checkout: whose khata, and what they paid now. */
   partyId: string | null;
   paidNow: number;
+  /** How the part paid now came in. */
+  paidNowPay: 'cash' | 'online';
 
   /** Day / evening menu: a hand switch on this device (lasts until the clock's next change-over). */
   shiftManual: { shift: Shift; until: number } | null;
@@ -179,7 +181,7 @@ interface AppState {
   saveParty(p: Partial<Party> & { kind: Party['kind']; name: string }): Promise<Party>;
   /** Add a line to a khata (udhar or payment). */
   addLedger(e: Omit<LedgerEntry, 'id' | 'updatedAt' | 'at' | 'day'> & { at?: number }): Promise<void>;
-  setUdhar(partyId: string | null, paidNow?: number): void;
+  setUdhar(partyId: string | null, paidNow?: number, how?: 'cash' | 'online'): void;
   /** The menu showing now ('day' / 'night'), or null when the shop has one menu. */
   shiftNow(): Shift | null;
   /** Change the shift by hand (Settings → Shifts, after the owner PIN). */
@@ -249,6 +251,7 @@ export const useApp = create<AppState>()((set, get) => ({
   ledger: [],
   partyId: null,
   paidNow: 0,
+  paidNowPay: 'cash',
   shiftManual: null,
   clockTick: 0,
   update: { state: 'idle' },
@@ -266,6 +269,8 @@ export const useApp = create<AppState>()((set, get) => ({
       // (Marked in the shop's own settings, so it happens once per shop, not once per device.)
       {
         const sh = get().shop;
+        if (sh && sh.payMethods.some((m) => m === 'jazzcash' || m === 'easypaisa'))
+          await get().saveShop({ payMethods: (['cash', 'online', 'card'] as PayMethod[]).filter((m) => m === 'online' || sh.payMethods.includes(m)) });
         if (sh && !sh.shiftsReset1) await get().saveShop({ shiftsReset1: true, ...(sh.shifts?.on ? { shifts: { ...sh.shifts, on: false } } : {}) });
       }
       const manual = await meta.getMeta<{ shift: Shift; until: number }>('shiftManual');
@@ -544,8 +549,8 @@ export const useApp = create<AppState>()((set, get) => ({
     sync.soon();
   },
 
-  setUdhar(partyId, paidNow = 0) {
-    set({ partyId, paidNow: Math.max(0, Math.round(paidNow)) });
+  setUdhar(partyId, paidNow = 0, how) {
+    set({ partyId, paidNow: Math.max(0, Math.round(paidNow)), ...(how ? { paidNowPay: how } : {}) });
   },
 
   async checkUpdate(manual = false) {
@@ -636,7 +641,7 @@ export const useApp = create<AppState>()((set, get) => ({
         lines, type: orderType, table: table ?? undefined, staff: staff ?? undefined, pay, given: given ?? undefined,
         discount, discountNote, deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         customer: orderType === 'delivery' || customer.phone ? customer : undefined, cashier: cashier || undefined,
-        ...(pay === 'udhar' ? { partyId: get().partyId ?? undefined, paidNow: get().paidNow } : {}),
+        ...(pay === 'udhar' ? { partyId: get().partyId ?? undefined, paidNow: get().paidNow, paidNowPay: get().paidNowPay } : {}),
       }, shop, counters);
       if (order.partyId) void get().reloadKhata();
     } catch (e) {
@@ -692,7 +697,7 @@ export const useApp = create<AppState>()((set, get) => ({
     set({
       last: null, cart: last.order.lines, orderType: last.order.type, table: last.order.table ?? null, staff: last.order.staff ?? null, pay: last.order.pay,
       discount: last.order.discount ?? 0, discountNote: last.order.discountNote ?? '', deliveryFee: last.order.deliveryFee ?? 0,
-      partyId: last.order.partyId ?? null, paidNow: last.order.paidNow ?? 0,
+      partyId: last.order.partyId ?? null, paidNow: last.order.paidNow ?? 0, paidNowPay: last.order.paidNowPay === 'online' ? 'online' : 'cash',
       customer: { name: last.order.customer?.name ?? '', phone: last.order.customer?.phone ?? '', address: last.order.customer?.address ?? '' },
     });
     get().say(printed ? 'Order cancelled. Tear up its slips – the numbers are not used again.' : 'Order undone.');
@@ -843,7 +848,7 @@ function defaultType(_shop: ShopSettings | null): OrderType {
   return 'parcel';
 }
 
-const clearExtras = () => ({ discount: 0, discountNote: '', deliveryFee: 0, customer: { name: '', phone: '', address: '' }, partyId: null, paidNow: 0 });
+const clearExtras = () => ({ discount: 0, discountNote: '', deliveryFee: 0, customer: { name: '', phone: '', address: '' }, partyId: null, paidNow: 0, paidNowPay: 'cash' as const });
 
 /** Keep the screen upright, sideways, or let it turn with the device (installed app only). */
 async function applyOrient(o: Orient) {
@@ -918,4 +923,6 @@ export const useCartTotal = () => useApp((s) => cartTotal(s.cart));
 // Demo build only: lets the automatic screen checks switch the language.
 if (import.meta.env.VITE_DEMO && typeof window !== 'undefined') {
   (window as unknown as { __setLang: (l: Lang) => void }).__setLang = (l) => void useApp.getState().setLang(l);
+  (window as unknown as { __app: typeof useApp }).__app = useApp;
+  (window as unknown as { __setPin: (p: string) => void }).__setPin = (p) => void useApp.getState().saveShop({ pin: makePin(p) });
 }

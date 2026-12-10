@@ -24,7 +24,10 @@ export function PinPad({
   error,
   onDone,
   length,
+  children,
 }: {
+  /** Shown under the message (e.g. "Forgot PIN?"). */
+  children?: React.ReactNode;
   title: string;
   ur?: string;
   hint?: string;
@@ -53,26 +56,32 @@ export function PinPad({
   };
   return (
     <div className="pinpad">
-      <div className="lockc">
-        <Icon name="lock-simple" size={30} fill />
+      {/* Upright: one column. On a short screen on its side: message left, keys right. */}
+      <div className="pin-l">
+        <div className="lockc">
+          <Icon name="lock-simple" size={30} fill />
+        </div>
+        <div className="msg">
+          <b>{title}</b>
+          {ur && <Ur>{ur}</Ur>}
+          {hint && <p>{hint}</p>}
+          {error && <p className="err">{error}</p>}
+        </div>
+        <div className={`dots ${shake ? 'shake' : ''}`}>
+          {Array.from({ length: length ?? Math.max(4, pin.length) }, (_, i) => (
+            <i key={i} className={i < pin.length ? 'f' : ''} />
+          ))}
+        </div>
       </div>
-      <div className="msg">
-        <b>{title}</b>
-        {ur && <Ur>{ur}</Ur>}
-        {hint && <p>{hint}</p>}
-        {error && <p className="err">{error}</p>}
+      <div className="pin-r">
+        <Keypad onKey={press} />
+        {!length && (
+          <button className="btn primary pin-ok" disabled={!validPin(pin)} onClick={() => onDone(pin)}>
+            OK
+          </button>
+        )}
       </div>
-      <div className={`dots ${shake ? 'shake' : ''}`}>
-        {Array.from({ length: length ?? Math.max(4, pin.length) }, (_, i) => (
-          <i key={i} className={i < pin.length ? 'f' : ''} />
-        ))}
-      </div>
-      <Keypad onKey={press} />
-      {!length && (
-        <button className="btn primary pin-ok" disabled={!validPin(pin)} onClick={() => onDone(pin)}>
-          OK
-        </button>
-      )}
+      {children}
     </div>
   );
 }
@@ -107,10 +116,11 @@ export function PinScreen() {
           setTries((t) => t + 1);
           setError(tries >= 2 ? 'Wrong PIN. Forgot it? Tap "Forgot PIN" below.' : 'Wrong PIN, try again.');
         }}
-      />
-      <button className="linkbtn forgot" onClick={() => setForgot(true)}>
-        Forgot PIN?
-      </button>
+      >
+        <button className="linkbtn forgot" onClick={() => setForgot(true)}>
+          Forgot PIN?
+        </button>
+      </PinPad>
       <ForgotSheet open={forgot} onClose={() => setForgot(false)} />
     </div>
   );

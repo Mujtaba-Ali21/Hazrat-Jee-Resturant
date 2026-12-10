@@ -42,7 +42,7 @@ export function seedShop(): ShopSettings {
     billHeader: '',
     billFooter: 'Taste that makes you come again!\nShukriya! Phir zaroor aaiye.',
     showUrdu: true,
-    payMethods: ['cash', 'jazzcash', 'easypaisa', 'card'],
+    payMethods: ['cash', 'online', 'card'],
     pin: null,
     deliveryFee: 0,
     lang: 'both',

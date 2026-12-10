@@ -93,7 +93,7 @@ export async function fillDemo(shop: ShopSettings, items: Item[], groups: Option
         // Most pay back within a week or two
         if (rnd() < 0.75 && at + 6 * DAY < Date.now()) {
           const back = at + (3 + Math.floor(rnd() * 8)) * DAY;
-          if (back < Date.now()) ledger.push({ id: newId(), updatedAt: back, at: back, day: businessDay(back, shop.dayStartHour), partyId: udhar.id, type: 'paid', amount: total, pay: rnd() < 0.7 ? 'cash' : 'jazzcash', by: 'Imran' });
+          if (back < Date.now()) ledger.push({ id: newId(), updatedAt: back, at: back, day: businessDay(back, shop.dayStartHour), partyId: udhar.id, type: 'paid', amount: total, pay: rnd() < 0.7 ? 'cash' : 'online', by: 'Imran' });
         }
       }
       orders.push({
@@ -102,7 +102,7 @@ export async function fillDemo(shop: ShopSettings, items: Item[], groups: Option
         sub, discount: discount || undefined, deliveryFee: deliveryFee || undefined, total,
         type, ...(type === 'eat' ? { table: 1 + Math.floor(rnd() * 12) } : {}),
         ...(type === 'delivery' ? { customer: { name: pick(['Ali', 'Bilal', 'Hamza', 'Sana', 'Usman']), phone: '0300' + Math.floor(1000000 + rnd() * 8999999), address: 'Baldia Town' } } : {}),
-        pay: udhar ? 'udhar' : rnd() < 0.72 ? 'cash' : pick(['jazzcash', 'easypaisa', 'card'] as const), ...(udhar ? { partyId: udhar.id } : {}), cashier: pick(['Imran', 'Faisal']),
+        pay: udhar ? 'udhar' : rnd() < 0.72 ? 'cash' : pick(['online', 'online', 'card'] as const), ...(udhar ? { partyId: udhar.id } : {}), cashier: pick(['Imran', 'Faisal']),
         cost: Math.round(lines.reduce((s, l) => s + (l.cost ?? 0) * l.qty, 0)), tokens: [], status: cancelled ? 'cancelled' : 'done',
         ...(cancelled ? { cancelledAt: at + 120_000 } : {}), deviceId: 'demo',
       });

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { lakh, num, rs } from '../../core/money';
 import { percents, summarise, totalUntil } from '../../core/reports';
 import { addDays, businessDay, daysBetween, hourLabel, longDate, monthStart, parseYmd, shortDate, weekStart, weekdayShort } from '../../core/time';
-import type { Order, PayMethod } from '../../core/types';
+import type { Order } from '../../core/types';
 import { ordersBetween } from '../../data/repo';
 import { useApp } from '../../state/app';
 import { Ur } from '../components/bits';
@@ -76,7 +76,7 @@ export function SalesScreen() {
   const delta = cmp > 0 ? Math.round(((s.total - cmp) / cmp) * 100) : null;
   const single = from === to;
 
-  const payKeys = (Object.keys(s.byPay) as PayMethod[]).filter((k) => s.byPay[k] > 0);
+  const payKeys = (Object.keys(s.byPay) as (keyof typeof s.byPay)[]).filter((k) => s.byPay[k] > 0);
   const payPc = percents(payKeys.map((k) => s.byPay[k]));
   const maxBest = s.best[0]?.qty ?? 1;
 

@@ -185,6 +185,7 @@ export interface NewOrder {
   /** Udhar: the customer's khata, and what they paid now (the rest goes on the khata). */
   partyId?: string;
   paidNow?: number;
+  paidNowPay?: 'cash' | 'online';
 }
 
 /**
@@ -233,7 +234,7 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
       ...(input.customer && (input.customer.phone || input.customer.name) ? { customer: input.customer } : {}),
       ...(cost ? { cost } : {}),
       ...(input.cashier ? { cashier: input.cashier } : {}),
-      ...(input.pay === 'udhar' && input.partyId ? { partyId: input.partyId, ...(paidNow ? { paidNow } : {}) } : {}),
+      ...(input.pay === 'udhar' && input.partyId ? { partyId: input.partyId, ...(paidNow ? { paidNow, paidNowPay: input.paidNowPay ?? 'cash' } : {}) } : {}),
       tokens,
       status: 'done',
       deviceId: await getDeviceId(),
@@ -242,7 +243,7 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
     await db.setMeta<DayCounters>(dayKey(day, c.block), { tokens: next, orderNo: order.number });
     // Udhar: the unpaid part goes on the customer's khata.
     if (order.partyId && total - paidNow > 0) {
-      await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day, partyId: order.partyId, type: 'udhar', amount: total - paidNow, orderId: order.id, orderNo: order.number, ...(input.cashier ? { by: input.cashier } : {}) } as LedgerEntry]);
+      await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day, partyId: order.partyId, type: 'udhar', amount: total - paidNow, orderId: order.id, orderNo: order.number, ...(paidNow ? { note: `Bill Rs ${total.toLocaleString('en-US')}, paid Rs ${paidNow.toLocaleString('en-US')} now` } : {}), ...(input.cashier ? { by: input.cashier } : {}) } as LedgerEntry]);
     }
     return order;
   });

@@ -166,7 +166,11 @@ export interface PinRecord {
   rounds: number;
 }
 
-export type PayMethod = 'cash' | 'jazzcash' | 'easypaisa' | 'card' | 'udhar';
+/** 'online' = any phone / bank transfer. 'jazzcash' and 'easypaisa' are old names kept for old orders: they show as Online. */
+/** Money in by way of paying (Sales, Insights). */
+export type PayTotals = Record<'cash' | 'online' | 'card' | 'udhar', number>;
+
+export type PayMethod = 'cash' | 'online' | 'jazzcash' | 'easypaisa' | 'card' | 'udhar';
 
 /** Settings that belong to the shop (copied to the online backup). */
 export interface ShopSettings extends BaseDoc {
@@ -311,6 +315,8 @@ export interface Order extends BaseDoc {
   partyId?: ID;
   /** Udhar with part paid now: how much was paid at the counter (the rest goes on the khata). */
   paidNow?: number;
+  /** How the part paid now came in (cash when missing). */
+  paidNowPay?: Exclude<PayMethod, 'udhar'>;
   /** Cost of everything sold (rupees, from stock prices at the time of sale). */
   cost?: number;
   /** Who took the order (cashier name on this device). */

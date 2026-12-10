@@ -68,14 +68,14 @@ public class PosPrinterPlugin extends Plugin {
     }
 
     /**
-     * Older Android WebViews (before version 140) can't draw beside the camera hole: Capacitor
-     * then pads the whole app, which leaves an empty strip down one side when the phone is
-     * turned sideways. Here the app draws there too, and the page is told how wide the hole
-     * area is (--safe-area-inset-left / -right) so no button sits under it.
-     * Status bar, navigation bar and keyboard are handled exactly as before.
+     * The app's own fit to the screen, the same on every phone and tablet whatever its WebView:
+     *  - the status bar, the navigation bar (gestures or the 3 buttons, at the bottom or on a
+     *    side) and the keyboard are kept OUTSIDE the app, so nothing can hide behind them;
+     *  - only the camera hole strip of a phone on its side is drawn into (no empty strip), and
+     *    the page is told how wide it is (--safe-area-inset-left / -right) so no button sits there.
+     * (Newer WebViews would otherwise let the page run under the 3-button bar on tablets.)
      */
     private void drawUnderCameraHole() {
-        if (webViewMajor() >= 140) return; // new WebViews already do this themselves
         final android.view.View decor = getActivity().getWindow().getDecorView();
         final float density = getContext().getResources().getDisplayMetrics().density;
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
@@ -103,17 +103,6 @@ public class PosPrinterPlugin extends Plugin {
             androidx.core.view.ViewCompat.requestApplyInsets(getActivity().getWindow().getDecorView());
             call.resolve();
         });
-    }
-
-    private int webViewMajor() {
-        try {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0;
-            android.content.pm.PackageInfo info = WebView.getCurrentWebViewPackage();
-            if (info == null || info.versionName == null) return 0;
-            return Integer.parseInt(info.versionName.split("\\.")[0]);
-        } catch (Exception e) {
-            return 0;
-        }
     }
 
     @Override
