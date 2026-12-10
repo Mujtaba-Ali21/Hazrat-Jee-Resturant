@@ -184,7 +184,8 @@ export function SettingsScreen() {
         <Row title="Udhar at checkout" ur="آرڈر پر ادھار" hint={shop.udhar ? 'On – at checkout: all on khata, or part paid now. They can pay back in parts later.' : 'Off'}>
           <Switch on={!!shop.udhar} onChange={(v) => saveShop({ udhar: v })} label="Udhar" />
         </Row>
-        <Row title="Udhar khata" ur="ادھار کھاتہ" hint="Customers who owe you, suppliers you owe" onClick={() => open({ name: 'khata' })} chevron />
+        <Row title="Customer udhar" ur="گاہکوں کا ادھار" hint="Food given on udhar – who owes you" onClick={() => open({ name: 'khata', kind: 'customer' })} chevron />
+        <Row title="Supplier udhar" ur="سپلائرز کا ادھار" hint="Stock bought on udhar – whom you owe" onClick={() => open({ name: 'khata', kind: 'supplier' })} chevron />
       </Section>
 
       <Section title="Waiters" ur="ویٹر" hint="For dine-in: the order screen can ask which waiter took the table. It prints on the slips.">

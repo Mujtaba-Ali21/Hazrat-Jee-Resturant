@@ -1421,3 +1421,19 @@ svg.food { width: 100%; height: 100%; display: block; }
   .settings-cols { column-count: 2; column-gap: 18px; }
   .settings-cols > * { break-inside: avoid; }
 }
+/* Items with sizes: a row that always fills its width (no empty hole beside a wide card). */
+.hero-flow { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.hero-flow > .hero { flex: 1 1 300px; min-width: 0; grid-column: auto; }
+.cart-panel { animation: panelin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes panelin { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cart-panel { animation: none; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .hero-flow { gap: 8px; margin-bottom: 8px; }
+  .hero-flow > .hero { flex-basis: 280px; }
+}
+/* Order panel: the four ways to pay always fit on one line; the total never breaks. */
+.cart-panel .pay-seg { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+.cart-panel .pay-seg > button { gap: 4px; font-size: 13.5px; padding: 0 4px; }
+.cart-panel .pay-seg > button svg { display: none; }
+.totrow .v { white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) { .cart-panel .totrow .v { font-size: 23px; } .cart-panel .totrow .k .cnt { display: none; } }

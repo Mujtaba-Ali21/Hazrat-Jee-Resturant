@@ -25,7 +25,8 @@ export function KhataScreen({ kind: first = 'customer' }: { kind?: 'customer' | 
   const ledger = useApp((s) => s.ledger);
   const open = useApp((s) => s.open);
   const t = useT();
-  const [kind, setKind] = useState<'customer' | 'supplier'>(first);
+  // Customers' udhar (from orders) and suppliers' udhar (from stock) are two separate books.
+  const kind = first;
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const rows = useMemo(() => balances(parties.filter((p) => p.kind === kind), ledger), [parties, ledger, kind]);
@@ -35,11 +36,7 @@ export function KhataScreen({ kind: first = 'customer' }: { kind?: 'customer' | 
   const owing = rows.filter((r) => r.balance > 0).length;
 
   return (
-    <Page title="Udhar (Khata)" ur="ادھار کھاتہ" className="khata" right={<button className="btn2 sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t('Add', 'نیا')}</button>}>
-      <Seg value={kind} onChange={setKind} className="full" options={[
-        { value: 'customer', label: t('Customers', 'گاہک'), icon: 'users' },
-        { value: 'supplier', label: t('Suppliers', 'سپلائر'), icon: 'truck' },
-      ]} />
+    <Page title={kind === 'customer' ? 'Customer udhar' : 'Supplier udhar'} ur={kind === 'customer' ? 'گاہکوں کا ادھار' : 'سپلائرز کا ادھار'} className="khata" right={<button className="btn2 sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t('Add', 'نیا')}</button>}>
 
       <div className={`khata-hero ${kind}`}>
         <span className="kh-l">{kind === 'customer' ? t('Customers owe you', 'گاہکوں پر آپ کا ادھار') : t('You owe suppliers', 'آپ نے سپلائرز کو دینا ہے')}</span>

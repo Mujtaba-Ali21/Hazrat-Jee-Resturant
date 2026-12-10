@@ -12,7 +12,7 @@ import { BRAND } from '../../brand';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cartCount, cartTotal, defaultChoices, lineDetail, lineTotal, qtyInCart } from '../../core/cart';
 import { quickCash, rs } from '../../core/money';
-import { ORDER_SLIP_KEY, groupLines, tokenLabel } from '../../core/slips';
+import { groupLines, tokenLabel } from '../../core/slips';
 import type { Item, OptionGroup, PayMethod } from '../../core/types';
 import { useApp } from '../../state/app';
 import { L, Ur, Seg, usePress, useT } from '../components/bits';
@@ -54,17 +54,42 @@ export function OrderScreen() {
   // When the order panel opens (first item) or closes, the menu gets narrower / wider and its
   // rows move. Keep the card that was just tapped exactly where it was under the finger.
   const scrollRef = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const anchor = useRef<{ id: string; top: number; rects: Map<string, DOMRect> } | null>(null);
+  /** On every touch: where the cards on screen are now (the tapped one, or the first one, is the anchor). */
   const rememberAnchor = (e: React.PointerEvent) => {
-    const card = (e.target as Element).closest('[data-item]');
-    if (card) anchor.current = { id: card.getAttribute('data-item')!, top: card.getBoundingClientRect().top };
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const box = sc.getBoundingClientRect();
+    const rects = new Map<string, DOMRect>();
+    sc.querySelectorAll('[data-item]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > box.top && r.top < box.bottom) rects.set(el.getAttribute('data-item')!, r);
+    });
+    const tapped = (e.target as Element).closest('[data-item]');
+    const id = tapped && sc.contains(tapped) ? tapped.getAttribute('data-item')! : rects.keys().next().value;
+    anchor.current = id ? { id, top: rects.get(id)?.top ?? 0, rects } : null;
   };
+  const firstPanel = useRef(true);
   useLayoutEffect(() => {
+    if (firstPanel.current) return void (firstPanel.current = false);
     const a = anchor.current;
     const sc = scrollRef.current;
     if (!a || !sc) return;
     const el = sc.querySelector(`[data-item="${CSS.escape(a.id)}"]`);
     if (el) sc.scrollTop += el.getBoundingClientRect().top - a.top;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Each card glides from where it was to where it is now (no jump).
+    sc.querySelectorAll<HTMLElement>('[data-item]').forEach((card) => {
+      const old = a.rects.get(card.getAttribute('data-item')!);
+      if (!old) return;
+      const now = card.getBoundingClientRect();
+      const dx = old.left - now.left, dy = old.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(old.width - now.width) < 1) return;
+      card.animate(
+        [{ transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${old.width / now.width}, ${old.height / now.height})` }, { transformOrigin: 'top left', transform: 'none' }],
+        { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      );
+    });
   }, [panel]);
 
   // Items with no price yet (coming soon, or only used inside deals) stay off the order screen,
@@ -133,7 +158,7 @@ export function OrderScreen() {
         </nav>
       )}
 
-      <div ref={scrollRef} onPointerDown={rememberAnchor} className={`scroll menu-scroll ${cart.length ? 'with-bar' : ''}`}>
+      <div ref={scrollRef} className={`scroll menu-scroll ${cart.length ? 'with-bar' : ''}`}>
         {printer.kind === 'none' && (
           <button className="banner" onClick={() => open({ name: 'printer' })}>
             <Icon name="printer" size={22} />
@@ -168,15 +193,22 @@ export function OrderScreen() {
                 <L en={s.cat.nameEn} ur={s.cat.nameUr} />
               </h3>
             )}
-            <div className="grid">
-              {s.items.map((it) =>
-                it.sizes.length > 1 ? (
+            {/* Items with sizes (wide cards) flow in their own row and stretch to fill it, so no
+                empty hole is ever left beside them; the normal cards follow in the grid. */}
+            {s.items.some((it) => it.sizes.length > 1) && (
+              <div className="hero-flow">
+                {s.items.filter((it) => it.sizes.length > 1).map((it) => (
                   <HeroCard key={it.id} item={it} onOptions={(sizeId) => setOptionsFor({ item: it, sizeId })} />
-                ) : (
+                ))}
+              </div>
+            )}
+            {s.items.some((it) => it.sizes.length <= 1) && (
+              <div className="grid">
+                {s.items.filter((it) => it.sizes.length <= 1).map((it) => (
                   <ItemCard key={it.id} item={it} onOptions={() => setOptionsFor({ item: it })} />
-                ),
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         ))}
       </div>
@@ -190,7 +222,7 @@ export function OrderScreen() {
   // Nothing picked yet: the menu gets the whole width; the order panel appears with the first item.
   // The same wrapper stays in both cases, so the menu keeps its scroll place when the panel appears.
   return (
-    <div className={`order-wrap ${panel ? 'order-wide' : ''}`}>
+    <div className={`order-wrap ${panel ? 'order-wide' : ''}`} onPointerDownCapture={rememberAnchor}>
       {screen}
       {panel && <CartSheet open panel onClose={() => {}} />}
     </div>
@@ -554,16 +586,6 @@ function CartSheet({ open, onClose, panel = false }: { open: boolean; onClose: (
   // Which slips this order will print (numbers are given when Print is pressed).
   const mode = s.shop?.slipMode ?? 'product';
   const { groups, fridgeLines } = groupLines(s.cart, s.counters, s.shop?.fridgeSlips ?? false, mode);
-  const preview = (() => {
-    const used: Record<string, number> = {};
-    return groups.map((g) => {
-      if (g.itemId === ORDER_SLIP_KEY) return { label: String(s.next.orderNo), name: 'Kitchen slip' };
-      const c = s.counters.find((x) => x.id === g.counterId);
-      const n = (s.next.tokens[g.counterId] ?? s.next.first) + (used[g.counterId] ?? 0);
-      used[g.counterId] = (used[g.counterId] ?? 0) + 1;
-      return { label: tokenLabel({ code: c?.code ?? '', number: n }), name: g.nameEn };
-    });
-  })();
   const slipCount = groups.length + (s.shop?.billSlip ? 1 : 0) + (!s.shop?.billSlip && !groups.length && fridgeLines.length ? 1 : 0);
 
   return (
@@ -684,17 +706,6 @@ function CartSheet({ open, onClose, panel = false }: { open: boolean; onClose: (
             </div>
           );
         })}
-      </div>
-
-      <div className="slip-preview">
-        <Icon name="receipt" size={16} />
-        <span>
-          {t(`${slipCount} slip${slipCount === 1 ? '' : 's'}`, `${slipCount} پرچیاں`)}:{' '}
-          {preview.map((p) => (p.name === 'Kitchen slip' ? t(`Kitchen slip (token ${p.label})`, `کچن کی پرچی (ٹوکن ${p.label})`) : `${p.name} (token ${p.label})`)).join(' · ')}
-          {fridgeLines.length > 0 && !s.shop?.fridgeSlips && !s.shop?.billSlip && <> {preview.length ? '+ products on the last slip' : 'products'}</>}
-          {s.shop?.billSlip && (preview.length ? t(' + customer bill', ' + گاہک کا بل') : t('customer bill', 'گاہک کا بل'))}
-          {s.shop?.billSlip && fridgeLines.length > 0 && !s.shop?.fridgeSlips && ' (with the products)'}
-        </span>
       </div>
 
       {(s.discount > 0 || fee > 0) && (
