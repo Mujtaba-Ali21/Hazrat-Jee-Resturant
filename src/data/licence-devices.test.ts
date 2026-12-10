@@ -29,9 +29,11 @@ vi.mock('./store', () => ({
 }));
 
 const lic = await import('./licence');
+const { BRAND } = await import('../brand');
+const ID = `${BRAND.licencePrefix}01`;
 
 function code(p: Partial<LicencePayload>): string {
-  const payload: LicencePayload = { p: 'vyr-food', id: 'HJ-01', n: 'Hazrat Jee Foods', u: '2099-01-11', i: Date.now(), pl: 'monthly', ...p };
+  const payload: LicencePayload = { p: 'vyr-food', id: ID, n: BRAND.nameEn, u: '2099-01-11', i: Date.now(), pl: 'monthly', ...p };
   const body = `VYR1.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
   return `${body}.${sign('sha256', Buffer.from(body), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
@@ -59,8 +61,8 @@ describe('licence across the devices of one shop', () => {
       syncControl('A', dev);
       const st = await lic.fromControl(await lic.loadLicence());
       expect(lic.statusOf(st).demo).toBe(false);
-      expect(st.payload?.id).toBe('HJ-01');
-      expect((await lic.loadLicence()).payload?.id).toBe('HJ-01'); // saved, still active after a restart
+      expect(st.payload?.id).toBe(ID);
+      expect((await lic.loadLicence()).payload?.id).toBe(ID); // saved, still active after a restart
     }
   });
 
