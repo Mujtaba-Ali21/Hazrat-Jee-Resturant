@@ -9,7 +9,7 @@
  *   Print                → saves the order and prints one slip per product
  */
 import { BRAND } from '../../brand';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cartCount, cartTotal, defaultChoices, lineDetail, lineTotal, qtyInCart } from '../../core/cart';
 import { quickCash, rs } from '../../core/money';
 import { ORDER_SLIP_KEY, groupLines, tokenLabel } from '../../core/slips';
@@ -50,6 +50,22 @@ export function OrderScreen() {
   const [optionsFor, setOptionsFor] = useState<{ item: Item; sizeId?: string } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const wide = useWide();
+  const panel = wide && cart.length > 0;
+  // When the order panel opens (first item) or closes, the menu gets narrower / wider and its
+  // rows move. Keep the card that was just tapped exactly where it was under the finger.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const rememberAnchor = (e: React.PointerEvent) => {
+    const card = (e.target as Element).closest('[data-item]');
+    if (card) anchor.current = { id: card.getAttribute('data-item')!, top: card.getBoundingClientRect().top };
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const sc = scrollRef.current;
+    if (!a || !sc) return;
+    const el = sc.querySelector(`[data-item="${CSS.escape(a.id)}"]`);
+    if (el) sc.scrollTop += el.getBoundingClientRect().top - a.top;
+  }, [panel]);
 
   // Items with no price yet (coming soon, or only used inside deals) stay off the order screen,
   // and so do items of the other menu (day / evening).
@@ -117,7 +133,7 @@ export function OrderScreen() {
         </nav>
       )}
 
-      <div className={`scroll menu-scroll ${cart.length ? 'with-bar' : ''}`}>
+      <div ref={scrollRef} onPointerDown={rememberAnchor} className={`scroll menu-scroll ${cart.length ? 'with-bar' : ''}`}>
         {printer.kind === 'none' && (
           <button className="banner" onClick={() => open({ name: 'printer' })}>
             <Icon name="printer" size={22} />
@@ -173,7 +189,6 @@ export function OrderScreen() {
   );
   // Nothing picked yet: the menu gets the whole width; the order panel appears with the first item.
   // The same wrapper stays in both cases, so the menu keeps its scroll place when the panel appears.
-  const panel = wide && cart.length > 0;
   return (
     <div className={`order-wrap ${panel ? 'order-wide' : ''}`}>
       {screen}
@@ -256,7 +271,7 @@ function ItemCard({ item, onOptions }: { item: Item; onOptions: () => void }) {
   const press = usePress(() => tapItem(item), onOptions);
   const out = !item.available;
   return (
-    <div className={`card ${qty ? 'on' : ''} ${out ? 'out' : ''}`}>
+    <div className={`card ${qty ? 'on' : ''} ${out ? 'out' : ''}`} data-item={item.id}>
       <button className="card-hit" {...press} disabled={out} aria-label={`Add ${item.nameEn}`}>
         <div className="well">
           <FoodImage item={item} />
@@ -299,7 +314,7 @@ function HeroCard({ item, onOptions }: { item: Item; onOptions: (sizeId?: string
     .filter(Boolean)
     .join(', ');
   return (
-    <div className={`hero ${total ? 'on' : ''} ${out ? 'out' : ''}`}>
+    <div className={`hero ${total ? 'on' : ''} ${out ? 'out' : ''}`} data-item={item.id}>
       <button className="hero-top" {...head} disabled={out}>
         <div className="well">
           <FoodImage item={item} />
