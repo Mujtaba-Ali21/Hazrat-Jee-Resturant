@@ -26,7 +26,8 @@ public class PosPrinterPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "usbWrite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcpWrite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setWindowColor", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setWindowColor", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "refreshInsets", returnType: CAPPluginReturnPromise)
     ]
 
     /** All network work happens on this queue, one job at a time. */
@@ -36,6 +37,11 @@ public class PosPrinterPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// iPhone draws the app under the status bar already – nothing to do.
     @objc func setWindowColor(_ call: CAPPluginCall) {
+        call.resolve()
+    }
+
+    /// iPhone: safe areas come from the web view itself.
+    @objc func refreshInsets(_ call: CAPPluginCall) {
         call.resolve()
     }
 

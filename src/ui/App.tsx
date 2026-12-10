@@ -53,9 +53,11 @@ export function App() {
       const css = getComputedStyle(document.documentElement);
       const color = css.getPropertyValue('--bg').trim();
       if (/^#[0-9a-f]{6}$/i.test(color)) void PosPrinter.setWindowColor({ color }).catch(() => {});
+      setTimeout(() => void PosPrinter.refreshInsets().catch(() => {}), 300);
       void (sideways.matches ? SystemBars.hide({ bar: SystemBarType.StatusBar }) : SystemBars.show({ bar: SystemBarType.StatusBar })).catch(() => {});
     };
     paint();
+    void PosPrinter.refreshInsets().catch(() => {});
     sideways.addEventListener('change', paint);
     return () => sideways.removeEventListener('change', paint);
   }, [theme]);

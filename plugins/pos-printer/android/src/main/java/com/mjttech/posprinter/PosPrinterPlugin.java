@@ -64,6 +64,56 @@ public class PosPrinterPlugin extends Plugin {
     @Override
     public void load() {
         usb = new UsbPrinter(getContext());
+        getBridge().executeOnMainThread(this::drawUnderCameraHole);
+    }
+
+    /**
+     * Older Android WebViews (before version 140) can't draw beside the camera hole: Capacitor
+     * then pads the whole app, which leaves an empty strip down one side when the phone is
+     * turned sideways. Here the app draws there too, and the page is told how wide the hole
+     * area is (--safe-area-inset-left / -right) so no button sits under it.
+     * Status bar, navigation bar and keyboard are handled exactly as before.
+     */
+    private void drawUnderCameraHole() {
+        if (webViewMajor() >= 140) return; // new WebViews already do this themselves
+        final android.view.View decor = getActivity().getWindow().getDecorView();
+        final float density = getContext().getResources().getDisplayMetrics().density;
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            androidx.core.graphics.Insets cut = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+            boolean keyboard = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, Math.max(bars.top, cut.top), bars.right, keyboard ? ime.bottom : Math.max(bars.bottom, cut.bottom));
+            float left = Math.max(0, cut.left - bars.left) / density;
+            float right = Math.max(0, cut.right - bars.right) / density;
+            String js = "(function(s){s.setProperty('--safe-area-inset-top','0px');s.setProperty('--safe-area-inset-bottom','0px');"
+                + "s.setProperty('--safe-area-inset-left','" + left + "px');s.setProperty('--safe-area-inset-right','" + right + "px');})(document.documentElement.style)";
+            if (getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript(js, null);
+            return new androidx.core.view.WindowInsetsCompat.Builder(insets)
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.NONE)
+                .build();
+        });
+        androidx.core.view.ViewCompat.requestApplyInsets(decor);
+    }
+
+    /** The page asks again for the camera-hole sizes (after it has loaded, or turned). */
+    @PluginMethod
+    public void refreshInsets(PluginCall call) {
+        getBridge().executeOnMainThread(() -> {
+            androidx.core.view.ViewCompat.requestApplyInsets(getActivity().getWindow().getDecorView());
+            call.resolve();
+        });
+    }
+
+    private int webViewMajor() {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0;
+            android.content.pm.PackageInfo info = WebView.getCurrentWebViewPackage();
+            if (info == null || info.versionName == null) return 0;
+            return Integer.parseInt(info.versionName.split("\\.")[0]);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     @Override

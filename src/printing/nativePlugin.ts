@@ -45,6 +45,8 @@ export interface PosPrinterPlugin {
   printHtml(options: { html: string; name: string }): Promise<void>;
   /** Android: colour behind the status / navigation bars (#rrggbb). */
   setWindowColor(options: { color: string }): Promise<void>;
+  /** Android: send the camera-hole sizes to the page again. */
+  refreshInsets(): Promise<void>;
 }
 
 export const PosPrinter = registerPlugin<PosPrinterPlugin>('PosPrinter');
