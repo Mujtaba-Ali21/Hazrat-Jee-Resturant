@@ -47,11 +47,11 @@ export function App() {
     if (!isAndroid) return;
     // Android: the strips around the app (status bar, camera hole) take the app's colours, not dark grey.
     // Phone turned sideways: no status bar (more room for the menu), and the strip beside the camera
-    // hole takes the colour of the tab rail next to it, so it doesn't look like an empty gap.
+    // hole has the same colour as the tab rail next to it (both the app background), so it doesn't look like a gap.
     const sideways = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
     const paint = () => {
       const css = getComputedStyle(document.documentElement);
-      const color = css.getPropertyValue(sideways.matches ? '--card' : '--bg').trim();
+      const color = css.getPropertyValue('--bg').trim();
       if (/^#[0-9a-f]{6}$/i.test(color)) void PosPrinter.setWindowColor({ color }).catch(() => {});
       void (sideways.matches ? SystemBars.hide({ bar: SystemBarType.StatusBar }) : SystemBars.show({ bar: SystemBarType.StatusBar })).catch(() => {});
     };

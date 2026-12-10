@@ -1386,3 +1386,6 @@ svg.food { width: 100%; height: 100%; display: block; }
   .ptitle .l b { font-size: 22px; }
   .ptitle .l .ur { display: none; }
 }
+@media (orientation: landscape) and (max-height: 520px) {
+  .tabbar { background: var(--bg); box-shadow: 1px 0 0 var(--line); }
+}

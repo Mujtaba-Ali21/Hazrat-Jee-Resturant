@@ -57,7 +57,7 @@ describe('printer bytes', () => {
 
   it('blank lines before the slip', () => {
     const t = show(encodeSlip(testSlip('Shop', 58), { paper: 58, feedLines: 0, topLines: 2 }));
-    expect(t.startsWith('<1b>@<1b>d<2>')).toBe(true);
+    expect(t.startsWith('<1b>@<1b>M<0><1d>!<0><1b>d<2>')).toBe(true);
   });
 
   it('never prints big text squashed (tall-thin): big means double width and height', () => {

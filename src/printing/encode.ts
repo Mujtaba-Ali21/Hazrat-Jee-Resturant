@@ -101,7 +101,9 @@ export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Parti
 /** The bytes for one slip in text mode, ending with paper feed and a cut. */
 export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases = {}): Uint8Array {
   const cols = columnsFor(cfg.paper);
-  const p = new EscPos().init();
+  // Font A, normal size, explicitly: after a reset some printers (Speed-X) fall back to a
+  // narrower font, and then every row is too short and the amounts don't reach the edge.
+  const p = new EscPos().init().font('A').size(1, 1);
   if (cfg.topLines) p.feedLines(cfg.topLines);
 
   for (const line of slip.lines) {
@@ -133,6 +135,7 @@ function writeLine(p: EscPos, l: SlipLine, cols: number, paper: 58 | 80) {
         for (const w of l.wrap ? wrapText(text, smallColumnsFor(paper), l.indent ?? 0) : [text]) p.line(w);
         p.font('A');
       } else {
+        p.font('A');
         // Big text: double (or more) width AND height, never "tall and thin" – that looks squashed.
         const n = l.size && l.size > 1 ? l.size : l.tall ? 2 : 1;
         const room = Math.floor(cols / n);
