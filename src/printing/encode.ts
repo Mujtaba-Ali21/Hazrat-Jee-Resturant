@@ -189,7 +189,7 @@ function finish(p: EscPos, cfg: SlipPrintConfig) {
   } else {
     // A little extra before "feed to the cutter": on the Speed-X the cut otherwise went
     // through the middle of the last line.
-    p.feedDots(40).feedAndCut();
+    p.feedDots(80).feedAndCut();
   }
 }
 

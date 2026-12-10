@@ -3,7 +3,7 @@
  * draws the tab bar, the pages opened on top, and connects Android's back button.
  */
 import { App as CapApp } from '@capacitor/app';
-import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { PosPrinter } from '../printing/nativePlugin';
 import { useEffect, useState } from 'react';
 import { seedShop } from '../brand/seed';
@@ -44,11 +44,20 @@ export function App() {
   // Colours of the chosen theme (see styles: [data-theme="…"]).
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    // Android: the strip behind the status bar takes the theme's background (not dark grey).
-    if (isAndroid) {
-      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-      if (/^#[0-9a-f]{6}$/i.test(bg)) void PosPrinter.setWindowColor({ color: bg }).catch(() => {});
-    }
+    if (!isAndroid) return;
+    // Android: the strips around the app (status bar, camera hole) take the app's colours, not dark grey.
+    // Phone turned sideways: no status bar (more room for the menu), and the strip beside the camera
+    // hole takes the colour of the tab rail next to it, so it doesn't look like an empty gap.
+    const sideways = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+    const paint = () => {
+      const css = getComputedStyle(document.documentElement);
+      const color = css.getPropertyValue(sideways.matches ? '--card' : '--bg').trim();
+      if (/^#[0-9a-f]{6}$/i.test(color)) void PosPrinter.setWindowColor({ color }).catch(() => {});
+      void (sideways.matches ? SystemBars.hide({ bar: SystemBarType.StatusBar }) : SystemBars.show({ bar: SystemBarType.StatusBar })).catch(() => {});
+    };
+    paint();
+    sideways.addEventListener('change', paint);
+    return () => sideways.removeEventListener('change', paint);
   }, [theme]);
 
   // Android back button: close the top sheet/page, then go to the Order tab, then leave the app.

@@ -46,7 +46,7 @@ describe('printer bytes', () => {
   });
 
   it('feeds the extra lines, then feeds up to the cutter and cuts', () => {
-    expect(text.endsWith('<1b>d<3><1b>J(<1d>VB<0>')).toBe(true); // ESC d 3, ESC J 40, GS V 66 0
+    expect(text.endsWith('<1b>d<3><1b>JP<1d>VB<0>')).toBe(true); // ESC d 3, ESC J 80, GS V 66 0
   });
 
   it('tear-off printers only feed (no cut command)', () => {

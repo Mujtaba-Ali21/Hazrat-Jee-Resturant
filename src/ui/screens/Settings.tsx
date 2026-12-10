@@ -144,7 +144,7 @@ export function SettingsScreen() {
             value={shop.slipMode}
             onChange={(slipMode) => saveShop({ slipMode })}
             options={[
-              { value: 'order', label: 'One per customer' },
+              { value: 'order', label: 'Per customer' },
               { value: 'stall', label: 'Per section' },
               { value: 'product', label: 'Per service' },
             ]}
