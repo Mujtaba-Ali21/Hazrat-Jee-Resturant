@@ -107,13 +107,22 @@ export const DEFAULT_PRINTER: PrinterConfig = {
   cut: 'unknown',
   tearPauseSec: 2,
   feedLines: 3,
+  topLines: 0,
   bleSpeed: 'normal',
-  mode: 'text',
+  mode: 'image',
+  v: 2,
 };
 
 export async function getPrinter(): Promise<PrinterConfig> {
   const saved = await (await openStore()).getMeta<PrinterConfig>('printer');
-  return { ...DEFAULT_PRINTER, ...saved };
+  const cfg = { ...DEFAULT_PRINTER, ...saved };
+  if (saved && (saved.v ?? 1) < 2) {
+    // Printers with a cutter now feed up to the cutter by themselves: the old
+    // "extra lines" (often turned up to stop the last line being cut) would only waste paper.
+    if (cfg.cut === 'cutter') cfg.feedLines = 0;
+    cfg.v = 2;
+  }
+  return cfg;
 }
 
 export async function setPrinter(cfg: PrinterConfig): Promise<void> {

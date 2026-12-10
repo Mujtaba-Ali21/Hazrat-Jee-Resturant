@@ -11,8 +11,9 @@
 import type { Slip } from '../core/slips';
 import type { PrinterConfig } from '../core/types';
 import { bytesToBase64, isNative, platform, sleep } from '../platform/device';
-import { bleWrite } from './ble';
+import { bleDisconnect, bleWrite } from './ble';
 import { encodeCanvas, encodeSlip } from './encode';
+import { canvasBits } from './escpos';
 import { PosPrinter } from './nativePlugin';
 import { drawSlip } from './raster';
 import { slipsToHtml } from './slipHtml';
@@ -48,6 +49,34 @@ export async function slipBytes(slip: Slip, cfg: PrinterConfig): Promise<Uint8Ar
   const logos = await logoCanvases(s, cfg.paper);
   if (cfg.mode === 'image') return encodeCanvas(await drawSlip(s, cfg.paper, logos), cfg);
   return encodeSlip(s, cfg, logos);
+}
+
+/**
+ * The slip as a picture of the exact dots the printer makes (picture mode), for the screen.
+ * Cached, because the same slips are shown again and again.
+ */
+const pictureCache = new Map<string, string>();
+export async function slipPictureUrl(slip: Slip, paper: 58 | 80): Promise<string> {
+  const key = paper + JSON.stringify(slip.lines);
+  const hit = pictureCache.get(key);
+  if (hit) return hit;
+  const canvas = await drawSlip(slip, paper, await logoCanvases(slip, paper));
+  const { bits, widthBytes, height } = canvasBits(canvas, 150);
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(canvas.width, height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < canvas.width; x++) {
+      const on = bits[y * widthBytes + (x >> 3)] & (0x80 >> (x & 7));
+      const i = (y * canvas.width + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = on ? 24 : 255;
+      img.data[i + 3] = on ? 255 : 0; // white = the paper shows through
+    }
+  ctx.clearRect(0, 0, canvas.width, height);
+  ctx.putImageData(img, 0, 0);
+  const url = canvas.toDataURL('image/png');
+  if (pictureCache.size > 60) pictureCache.clear();
+  pictureCache.set(key, url);
+  return url;
 }
 
 /** "Print the logo" switched off for this printer (some cheap printers print pictures as rubbish). */
@@ -140,11 +169,13 @@ async function sendBytes(cfg: PrinterConfig, data: Uint8Array): Promise<void> {
       return bleWrite(cfg.deviceId, data, cfg.bleSpeed);
     case 'classic':
       if (!cfg.deviceId) throw new Error('Choose the Bluetooth printer first (Settings → Printer).');
+      await bleDisconnect(); // a printer talks to one connection at a time
       return PosPrinter.classicWrite({
         address: cfg.deviceId,
         data: bytesToBase64(data),
-        chunkSize: cfg.bleSpeed === 'slow' ? 64 : 512,
-        delayMs: cfg.bleSpeed === 'slow' ? 30 : 5,
+        // ≈ 10 KB/s (normal) or 4 KB/s (slow): what the printer's inside can take without dropping parts.
+        chunkSize: cfg.bleSpeed === 'slow' ? 128 : 256,
+        delayMs: cfg.bleSpeed === 'slow' ? 30 : 26,
       });
     case 'usb':
       if (!cfg.deviceId) throw new Error('Choose the USB printer first (Settings → Printer).');

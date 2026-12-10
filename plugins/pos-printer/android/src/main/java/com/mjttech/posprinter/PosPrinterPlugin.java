@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.Context;
+import android.graphics.Color;
+import android.view.Window;
 import android.os.Build;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -82,6 +84,27 @@ public class PosPrinterPlugin extends Plugin {
         return m == null ? null : m.getAdapter();
     }
 
+    /**
+     * Paint the strips behind the status bar and the navigation bar in the app's own
+     * background colour (older Android WebViews can't draw there themselves, so the
+     * window shows through – dark grey by default).
+     */
+    @PluginMethod
+    public void setWindowColor(PluginCall call) {
+        final String color = call.getString("color", "#ffffff");
+        getBridge().executeOnMainThread(() -> {
+            try {
+                int c = Color.parseColor(color);
+                Window w = getActivity().getWindow();
+                w.getDecorView().setBackgroundColor(c);
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(c));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
     @PluginMethod
     public void listPaired(PluginCall call) {
         if (needsBluetoothPermission()) {
@@ -103,7 +126,7 @@ public class PosPrinterPlugin extends Plugin {
     @PermissionCallback
     private void afterBluetoothPermission(PluginCall call) {
         if (getPermissionState("bluetooth") != PermissionState.GRANTED) {
-            call.reject("Permission for Nearby devices was not given. Allow it in Settings > Apps > Potato King > Permissions.", "permission");
+            call.reject("Permission for Nearby devices was not given. Allow it in Settings > Apps > this app > Permissions.", "permission");
             return;
         }
         if ("listPaired".equals(call.getMethodName())) doListPaired(call);
@@ -123,9 +146,12 @@ public class PosPrinterPlugin extends Plugin {
             if (bonded != null) {
                 for (BluetoothDevice d : bonded) {
                     BluetoothClass c = d.getBluetoothClass();
-                    // Printers report the "imaging" device class (and the "rendering" service bit).
-                    boolean printer = c != null && (c.getMajorDeviceClass() == BluetoothClass.Device.Major.IMAGING
-                        || c.hasService(BluetoothClass.Service.RENDER));
+                    // Printers report the "imaging" device class. (Not the "rendering" service bit:
+                    // headphones and speakers set that too.) Some cheap printers report nothing,
+                    // so the name counts as well.
+                    String n = d.getName() == null ? "" : d.getName().toLowerCase();
+                    boolean printer = (c != null && c.getMajorDeviceClass() == BluetoothClass.Device.Major.IMAGING)
+                        || n.contains("print") || n.contains("pos") || n.matches(".*\\b(pt|xp|mpt|rpp|tp)-?\\d.*");
                     JSObject o = new JSObject();
                     o.put("name", d.getName() == null ? d.getAddress() : d.getName());
                     o.put("address", d.getAddress());

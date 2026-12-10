@@ -2,28 +2,36 @@
  * Turns a slip (see core/slips.ts) into the bytes a receipt printer understands.
  *
  * Almost every cheap receipt printer (58 mm and 80 mm, Bluetooth / USB / WiFi)
- * speaks "ESC/POS", the command language made popular by Epson. We use the
- * open-source receipt-printer-encoder library to write it.
+ * speaks "ESC/POS", the command language made popular by Epson. We write it
+ * ourselves (escpos.ts) with only the commands every such printer knows.
  *
  * Two ways to print, chosen in Settings → Printer:
- *   text  – letters are sent as text and the printer draws them with its own
- *           font. Fast and sharp. (default)
- *   image – the slip is drawn as a picture here and sent as dots
- *           (see raster.ts). Slower, but works on printers that print
- *           strange characters, and could print Urdu.
+ *   text    – letters are sent as text and the printer draws them with its own
+ *             font. Very little data, so it is the fastest, especially on
+ *             Bluetooth. Logo and lines are small pictures.
+ *   picture – the whole slip is drawn here (raster.ts) with the app's font
+ *             and sent as dots. Looks exactly like the preview; more data.
  */
-import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Slip, SlipLine } from '../core/slips';
 import type { PrinterConfig } from '../core/types';
+import { EscPos, canvasBits, writePicture } from './escpos';
 
-/** Characters per line in the normal font. */
+/** Characters per line in the normal font (font A, 12 dots wide). */
 export function columnsFor(paper: 58 | 80): number {
   return paper === 80 ? 48 : 32;
 }
 
-/** Characters per line in the small font ("font B"). */
+/**
+ * Characters per line we allow in the small font (font B). Printers differ
+ * (9 or 10 dots wide), so we stay below the smallest real width.
+ */
 export function smallColumnsFor(paper: 58 | 80): number {
-  return paper === 80 ? 64 : 42;
+  return paper === 80 ? 56 : 38;
+}
+
+/** Print-head width in dots (203 dpi): 72 mm on 80 mm paper, 48 mm on 58 mm. */
+export function dotsFor(paper: 58 | 80): number {
+  return paper === 80 ? 576 : 384;
 }
 
 /**
@@ -38,7 +46,7 @@ export function toPrintable(text: string): string {
     .replace(/[·•]/g, '|')
     .replace(/×/g, 'x')
     .replace(/…/g, '...')
-    .replace(/ /g, ' ')
+    .replace(/ /g, ' ')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '') // é → e
     .replace(/[^\x20-\x7E]/g, '?');
@@ -88,102 +96,112 @@ export function wrapText(text: string, cols: number, indent = 0): string[] {
 /** Logo pictures, ready to print: black-and-white canvases keyed by their src (see printer.ts). */
 export type LogoCanvases = Record<string, HTMLCanvasElement>;
 
-function newEncoder(cfg: Pick<PrinterConfig, 'paper'>) {
-  return new ReceiptPrinterEncoder({
-    language: 'esc-pos',
-    columns: columnsFor(cfg.paper),
-    newline: '\n',
-    feedBeforeCut: 0, // we add our own feed (cfg.feedLines)
-    createCanvas: null,
-  });
-}
+export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Partial<Pick<PrinterConfig, 'cut' | 'topLines'>>;
 
-/** The bytes for one slip, ending with paper feed and a cut command. */
-export function encodeSlip(slip: Slip, cfg: Pick<PrinterConfig, 'paper' | 'feedLines'>, logos: LogoCanvases = {}): Uint8Array {
+/** The bytes for one slip in text mode, ending with paper feed and a cut. */
+export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases = {}): Uint8Array {
   const cols = columnsFor(cfg.paper);
-  const e = newEncoder(cfg).initialize();
+  const p = new EscPos().init();
+  if (cfg.topLines) p.feedLines(cfg.topLines);
 
   for (const line of slip.lines) {
     if (line.t === 'logo') {
       const c = logos[line.src];
       if (c) {
-        e.align('center');
-        e.image(c, c.width, c.height, 'threshold', 128);
-        e.align('left');
+        const { bits, widthBytes, height } = canvasBits(c, 128);
+        p.align('center');
+        writePicture(p, bits, widthBytes, height);
+        p.align('left');
       }
       continue;
     }
-    writeLine(e, line, cols, cfg.paper);
+    writeLine(p, line, cols, cfg.paper);
   }
 
-  finish(e, cfg.feedLines);
-  return e.encode();
+  finish(p, cfg);
+  return p.encode();
 }
 
-function writeLine(e: ReceiptPrinterEncoder, l: SlipLine, cols: number, paper: 58 | 80) {
+function writeLine(p: EscPos, l: SlipLine, cols: number, paper: 58 | 80) {
   switch (l.t) {
     case 'text': {
       const text = toPrintable(l.text);
-      e.align(l.align ?? 'left');
-      if (l.small) e.size('small');
-      if (l.size && l.size > 1) e.size(l.size, l.size);
-      else if (l.tall) e.size(1, 2);
-      if (l.bold) e.bold(true);
-      if (l.wrap) for (const w of wrapText(text, l.small ? smallColumnsFor(paper) : cols, l.indent ?? 0)) e.line(w);
-      else e.line(text);
-      if (l.bold) e.bold(false);
-      if ((l.size && l.size > 1) || l.tall) e.size(1, 1);
-      if (l.small) e.size('normal');
-      e.align('left');
+      p.align(l.align ?? 'left');
+      if (l.bold) p.bold(true);
+      if (l.small) {
+        p.font('B');
+        for (const w of l.wrap ? wrapText(text, smallColumnsFor(paper), l.indent ?? 0) : [text]) p.line(w);
+        p.font('A');
+      } else {
+        // Big text: double (or more) width AND height, never "tall and thin" – that looks squashed.
+        const n = l.size && l.size > 1 ? l.size : l.tall ? 2 : 1;
+        const room = Math.floor(cols / n);
+        if (n > 1) p.size(n, n);
+        const rows = l.wrap || text.length > room ? wrapText(text, room, n > 1 ? 0 : (l.indent ?? 0)) : [text];
+        for (const r of rows) p.line(r);
+        if (n > 1) p.size(1, 1);
+      }
+      if (l.bold) p.bold(false);
+      if (l.align && l.align !== 'left') p.align('left');
       break;
     }
     case 'row': {
-      if (l.bold) e.bold(true);
-      if (l.tall) e.size(1, 2);
-      for (const s of padRow(toPrintable(l.left), toPrintable(l.right), cols)) e.line(s);
-      if (l.tall) e.size(1, 1);
-      if (l.bold) e.bold(false);
+      const left = toPrintable(l.left);
+      const right = toPrintable(l.right);
+      const half = Math.floor(cols / 2);
+      if (l.bold) p.bold(true);
+      if (l.tall && left.length + right.length + 1 <= half) {
+        // The total: both sides double size – easy to read across the counter.
+        p.size(2, 2);
+        for (const s of padRow(left, right, half)) p.line(s);
+        p.size(1, 1);
+      } else {
+        for (const s of padRow(left, right, cols)) p.line(s);
+      }
+      if (l.bold) p.bold(false);
       break;
     }
     case 'rule':
-      e.line('-'.repeat(cols));
+      ruleLine(p, paper);
       break;
     case 'gap':
-      e.newline(l.n);
+      p.feedLines(Math.max(1, Math.round(l.n)));
       break;
     case 'logo':
       break;
   }
 }
 
+/** A dashed line across the paper, in the printer's own font (no tiny pictures – see writePicture). */
+function ruleLine(p: EscPos, paper: 58 | 80) {
+  p.align('left').line('-'.repeat(columnsFor(paper)));
+}
+
 /**
- * Feed the paper so the last line clears the tear bar / cutter, then cut.
- * Printers without a cutter simply ignore the cut command.
+ * End of a slip. Printers with a cutter: feed exactly up to the cutter and cut
+ * (the printer knows the distance, so the last line is never cut through).
+ * Tear-off printers: feed the chosen number of lines past the tear bar.
  */
-function finish(e: ReceiptPrinterEncoder, feedLines: number) {
-  e.newline(Math.max(0, feedLines));
-  e.cut('partial');
+function finish(p: EscPos, cfg: SlipPrintConfig) {
+  if (cfg.feedLines > 0) p.feedLines(cfg.feedLines);
+  if (cfg.cut === 'tear') {
+    if (!cfg.feedLines) p.feedLines(3);
+  } else {
+    // A little extra before "feed to the cutter": on the Speed-X the cut otherwise went
+    // through the middle of the last line.
+    p.feedDots(40).feedAndCut();
+  }
 }
 
 /**
  * Picture mode: the slip arrives as a canvas (drawn by raster.ts) and is
- * sent as black-and-white dots, in strips so small printers don't choke.
+ * sent as black-and-white dots; blank stretches are fed, not sent.
  */
-export function encodeCanvas(canvas: HTMLCanvasElement, cfg: Pick<PrinterConfig, 'paper' | 'feedLines'>): Uint8Array {
-  const e = newEncoder(cfg).initialize();
-  const width = canvas.width;
-  const band = 240; // 240 dots tall per strip (multiple of 8 and 24)
-  for (let y = 0; y < canvas.height; y += band) {
-    const h = Math.min(band, canvas.height - y);
-    const part = document.createElement('canvas');
-    part.width = width;
-    part.height = Math.ceil(h / 8) * 8;
-    const ctx = part.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, part.width, part.height);
-    ctx.drawImage(canvas, 0, y, width, h, 0, 0, width, h);
-    e.image(part, width, part.height, 'threshold', 160);
-  }
-  finish(e, cfg.feedLines);
-  return e.encode();
+export function encodeCanvas(canvas: HTMLCanvasElement, cfg: SlipPrintConfig): Uint8Array {
+  const p = new EscPos().init();
+  if (cfg.topLines) p.feedLines(cfg.topLines);
+  const { bits, widthBytes, height } = canvasBits(canvas, 150);
+  writePicture(p, bits, widthBytes, height);
+  finish(p, cfg);
+  return p.encode();
 }

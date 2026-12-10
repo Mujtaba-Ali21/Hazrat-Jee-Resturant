@@ -47,6 +47,8 @@ export function SettingsScreen() {
   const licence = useApp((s) => s.licence);
   const lang = useApp((s) => s.lang);
   const setLang = useApp((s) => s.setLang);
+  const orient = useApp((s) => s.orient);
+  const setOrient = useApp((s) => s.setOrient);
   const cashier = useApp((s) => s.cashier);
   const setCashier = useApp((s) => s.setCashier);
   const [cashierDraft, setCashierDraft] = useState(cashier);
@@ -105,7 +107,10 @@ export function SettingsScreen() {
           </div>
         </div>
         <Row col title="Language on this device" ur="زبان" hint="English, Urdu, or both. Each phone / laptop can choose its own.">
-          <Seg value={lang} onChange={(v) => void setLang(v)} className="full langseg" options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'اردو' }, { value: 'both', label: 'English + اردو' }]} />
+          <Seg value={lang} onChange={(v) => void setLang(v)} className="full langseg" options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'اردو' }, { value: 'both', label: 'Both · دونوں' }]} />
+        </Row>
+        <Row col title="Screen turning" ur="اسکرین" hint="Sideways (landscape) shows more items. Each device can choose its own.">
+          <Seg value={orient} onChange={(v) => void setOrient(v)} className="full" options={[{ value: 'auto', label: 'Turns freely' }, { value: 'portrait', label: 'Upright' }, { value: 'landscape', label: 'Sideways' }]} />
         </Row>
         <Row title="Who is at the counter" ur="کیشیئر" hint={cashier ? `${cashier} – printed on bills, shown in Insights` : 'Type a name – shows who took each order'}>
           <input className="input cashier-in" value={cashierDraft} placeholder="Name" onChange={(e) => setCashierDraft(e.target.value)} onBlur={() => cashierDraft !== cashier && void setCashier(cashierDraft)} />

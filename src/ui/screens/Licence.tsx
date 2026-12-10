@@ -152,6 +152,7 @@ export function LicenceScreen() {
   const refreshLicence = useApp((s) => s.refreshLicence);
   const say = useApp((s) => s.say);
   const back = useApp((s) => s.back);
+  const openScreen = useApp((s) => s.open);
   return (
     <Page title="Licence" ur="لائسنس">
       <Section title="This app">
@@ -160,6 +161,14 @@ export function LicenceScreen() {
           <Row
             title="Demo limits"
             hint={`Works for ${LICENCE.demoDays} days, up to ${LICENCE.demoOrdersPerDay} orders a day, and every slip says DEMO. A licence code removes all of this.`}
+          />
+        )}
+        {L.demo && (
+          <Row
+            title="Already active on another phone of this shop?"
+            hint="Link this phone to that shop (Settings → Backup → Link to my shop, with its shop code) – the licence comes over by itself. Or paste the same code here: one code works on all the shop’s phones."
+            onClick={() => openScreen({ name: 'backup' })}
+            chevron
           />
         )}
         {LICENCE.url && st?.payload && (

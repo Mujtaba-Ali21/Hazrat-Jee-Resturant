@@ -523,6 +523,8 @@ svg.food { width: 100%; height: 100%; display: block; }
   line-height: 1.38;
 }
 .slip.p80 { --w: 320px; }
+.slip.pic { padding: 10px 8px 14px; }
+.slip.pic img { display: block; width: 100%; height: auto; image-rendering: auto; }
 .slip .sl { white-space: pre; overflow: hidden; }
 .slip .b { font-weight: 800; }
 .slip .c { text-align: center; }
@@ -801,7 +803,6 @@ svg.food { width: 100%; height: 100%; display: block; }
 @keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rise { from { transform: translate(var(--tx, 0), 14px); opacity: 0; } to { transform: translate(var(--tx, 0), 0); opacity: 1; } }
 @keyframes slidein { from { transform: translateX(30%); opacity: 0.4; } to { transform: none; opacity: 1; } }
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 .toast { --tx: -50%; }
 @media (prefers-reduced-motion: reduce) {
@@ -1321,3 +1322,48 @@ svg.food { width: 100%; height: 100%; display: block; }
 .paidnow .pn-in { flex: 1 1 100px; height: 44px; min-width: 100px; }
 .pn-sum { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--well-2); font-weight: 700; font-size: 14px; }
 .kind.off { opacity: 0.5; cursor: default; }
+
+/* Printer search list */
+.scanlist { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 52vh; overflow-y: auto; }
+.scanlist .kind { animation: rise 0.25s ease backwards; }
+.scanning { display: flex; align-items: center; gap: 10px; padding: 12px 4px; color: var(--ink-2); font-weight: 600; }
+.scanning .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Phones sideways (landscape, under ~500 px tall): the tabs move to a slim rail on the
+   left and everything above the menu shrinks, so most of the screen shows items. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .app { flex-direction: row; }
+  .tabview { flex: 1; min-width: 0; }
+  .tabbar {
+    order: -1; width: 76px; grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-rows: min-content; align-content: center; gap: 4px;
+    padding: calc(var(--sat) + 4px) 4px calc(var(--sab) + 4px); box-shadow: 1px 0 0 var(--line);
+  }
+  .tab { min-height: 48px; }
+  .tab .pill { width: 50px; height: 26px; }
+  .tab .bi > .ur, .tab .ur { display: none; }
+  [data-lang='ur'] .tab .ur { display: inline; }
+  .tab .en { font-size: 11px; }
+  .tab .lk { left: calc(50% + 10px); }
+  .appbar { height: 46px; padding: 0 10px; }
+  .appbar .iconbtn { width: 38px; height: 38px; }
+  .logo-t, .logo-hj, .logo-cb .t { display: none; }
+  .menu-h { margin: 4px 4px 6px; }
+  .menu-h .ur { display: none; }
+  .licbar { padding: 4px 10px; margin-bottom: 4px; font-size: 12px; }
+  .chips { padding: 2px 12px 6px; }
+  .chip { min-height: 34px; padding-top: 0; padding-bottom: 0; }
+  .chip .ur, .chip .bi > .ur { display: none; }
+  .card .well { aspect-ratio: 16 / 9; }
+  .scroll { padding-left: 12px; padding-right: 12px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .cart-panel .cp-head { padding-top: calc(var(--sat) + 6px); }
+  .cart-panel .bi > .ur, .cart-panel .ur { display: none; }
+  .cart-panel .cp-foot { padding-top: 6px; padding-bottom: 8px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .order-wide { grid-template-columns: minmax(0, 1fr) 290px; }
+  .order-wide .grid, .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+  .order-wide .appbar .tokpill { display: none; }
+}

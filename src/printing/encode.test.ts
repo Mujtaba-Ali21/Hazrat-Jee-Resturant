@@ -45,11 +45,23 @@ describe('printer bytes', () => {
     expect(text).toContain('Mujtaba | 0315-3380250');
   });
 
-  it('feeds paper and then cuts', () => {
-    const cut = text.lastIndexOf('<1d>V'); // GS V = cut
-    expect(cut).toBeGreaterThan(0);
-    const before = text.slice(0, cut);
-    expect(before.endsWith('<a><a><a>')).toBe(true); // 3 feed lines
+  it('feeds the extra lines, then feeds up to the cutter and cuts', () => {
+    expect(text.endsWith('<1b>d<3><1b>J(<1d>VB<0>')).toBe(true); // ESC d 3, ESC J 40, GS V 66 0
+  });
+
+  it('tear-off printers only feed (no cut command)', () => {
+    const t = show(encodeSlip(testSlip('Shop', 58), { paper: 58, feedLines: 4, cut: 'tear' }));
+    expect(t.endsWith('<1b>d<4>')).toBe(true);
+    expect(t).not.toContain('<1d>V');
+  });
+
+  it('blank lines before the slip', () => {
+    const t = show(encodeSlip(testSlip('Shop', 58), { paper: 58, feedLines: 0, topLines: 2 }));
+    expect(t.startsWith('<1b>@<1b>d<2>')).toBe(true);
+  });
+
+  it('never prints big text squashed (tall-thin): big means double width and height', () => {
+    expect(text).not.toMatch(/<1d>!<1>/); // GS ! 0x01 = double height only
   });
 
   it('uses only plain newlines (no carriage returns that some printers print twice)', () => {

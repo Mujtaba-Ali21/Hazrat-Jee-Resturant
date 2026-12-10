@@ -4,6 +4,7 @@
  */
 import { App as CapApp } from '@capacitor/app';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { PosPrinter } from '../printing/nativePlugin';
 import { useEffect, useState } from 'react';
 import { seedShop } from '../brand/seed';
 import { isAndroid, isNative } from '../platform/device';
@@ -43,6 +44,11 @@ export function App() {
   // Colours of the chosen theme (see styles: [data-theme="…"]).
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    // Android: the strip behind the status bar takes the theme's background (not dark grey).
+    if (isAndroid) {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (/^#[0-9a-f]{6}$/i.test(bg)) void PosPrinter.setWindowColor({ color: bg }).catch(() => {});
+    }
   }, [theme]);
 
   // Android back button: close the top sheet/page, then go to the Order tab, then leave the app.

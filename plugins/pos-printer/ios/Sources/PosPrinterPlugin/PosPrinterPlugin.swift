@@ -25,13 +25,19 @@ public class PosPrinterPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "listUsb", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "usbWrite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcpWrite", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setWindowColor", returnType: CAPPluginReturnPromise)
     ]
 
     /** All network work happens on this queue, one job at a time. */
     private let queue = DispatchQueue(label: "com.mjttech.posprinter.tcp")
 
     // MARK: - Not possible on iPhone
+
+    /// iPhone draws the app under the status bar already – nothing to do.
+    @objc func setWindowColor(_ call: CAPPluginCall) {
+        call.resolve()
+    }
 
     @objc func listPaired(_ call: CAPPluginCall) {
         call.unavailable("iPhone can't use Bluetooth classic printers. Choose \"Bluetooth\" (LE) or WiFi instead.")

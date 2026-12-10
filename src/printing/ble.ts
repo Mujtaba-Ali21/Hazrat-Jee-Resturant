@@ -33,15 +33,53 @@ function init(): Promise<void> {
   return ready;
 }
 
-/** Show the list of nearby Bluetooth devices and let the owner pick the printer. */
-export async function chooseBlePrinter(): Promise<{ deviceId: string; name: string }> {
+export interface FoundDevice {
+  deviceId: string;
+  name: string;
+  rssi?: number;
+  /** Looks like a printer (name or the data channel it announces). */
+  printer: boolean;
+}
+
+const PRINTER_NAME = /print|printer|pos|thermal|receipt|speed|hoin|xprinter|rongta|gprinter|munbyn|mpt|rpp|pt-?\d|xp-?\d|tp-?\d|mtp|hm-?e|bt-?\d|bluetooth printer/i;
+
+async function bluetoothOn(): Promise<void> {
   await init();
   if (isNative && !(await BleClient.isEnabled())) {
     if (isAndroid) await BleClient.requestEnable();
     else throw new Error('Bluetooth is off. Switch it on in Control Centre.');
   }
-  const d = await BleClient.requestDevice({ optionalServices: KNOWN.map((k) => k[0]) });
-  return { deviceId: d.deviceId, name: d.name ?? 'Bluetooth printer' };
+}
+
+/**
+ * Look for Bluetooth devices nearby (our own list – not the phone's, which
+ * shows every headphone and "Unknown" thing around). Devices without a name
+ * are skipped; ones that look like printers come first.
+ * Calls `onChange` with the growing list; returns a function that stops looking.
+ */
+export async function scanForPrinters(onChange: (list: FoundDevice[]) => void, ms = 20_000): Promise<() => Promise<void>> {
+  await bluetoothOn();
+  const found = new Map<string, FoundDevice>();
+  const knownServices = KNOWN.map((k) => k[0]);
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    await BleClient.stopLEScan().catch(() => {});
+  };
+  const timer = setTimeout(() => void stop(), ms);
+  await BleClient.requestLEScan({ allowDuplicates: false }, (r) => {
+    const name = (r.localName || r.device.name || '').trim();
+    if (!name) return;
+    const printer = PRINTER_NAME.test(name) || !!r.uuids?.some((u) => knownServices.includes(u.toLowerCase()));
+    const old = found.get(r.device.deviceId);
+    found.set(r.device.deviceId, { deviceId: r.device.deviceId, name, rssi: r.rssi ?? old?.rssi, printer });
+    onChange(
+      [...found.values()].sort((a, b) => Number(b.printer) - Number(a.printer) || (b.rssi ?? -999) - (a.rssi ?? -999)),
+    );
+  });
+  return stop;
 }
 
 interface Link {
@@ -72,7 +110,7 @@ async function connect(deviceId: string): Promise<Link> {
     const svc = services.find((x) => x.uuid.toLowerCase() === s);
     const ch = svc?.characteristics.find((x) => x.uuid.toLowerCase() === c);
     if (svc && ch && (ch.properties.write || ch.properties.writeWithoutResponse)) {
-      found = { service: svc.uuid, characteristic: ch.uuid, withResponse: ch.properties.write };
+      found = { service: svc.uuid, characteristic: ch.uuid, withResponse: !ch.properties.writeWithoutResponse };
       break;
     }
   }
@@ -81,7 +119,7 @@ async function connect(deviceId: string): Promise<Link> {
       if (GENERIC.some((g) => svc.uuid.toLowerCase().startsWith(g))) continue;
       const ch = svc.characteristics.find((x) => x.properties.write || x.properties.writeWithoutResponse);
       if (ch) {
-        found = { service: svc.uuid, characteristic: ch.uuid, withResponse: ch.properties.write };
+        found = { service: svc.uuid, characteristic: ch.uuid, withResponse: !ch.properties.writeWithoutResponse };
         break;
       }
     }
@@ -111,16 +149,26 @@ export async function bleWrite(deviceId: string, data: Uint8Array, speed: 'norma
   }
 }
 
+/**
+ * Bytes per second we send. Cheap printers pass Bluetooth data to the printer
+ * through a slow serial line inside (often 115200 baud ≈ 11 KB/s); sending
+ * faster overflows their small memory and parts of the slip come out blank.
+ * So we pace ourselves just below that. "Slow" is for printers that still miss bits.
+ */
+const RATE = { normal: 9000, slow: 4000 };
+
 async function send(l: Link, data: Uint8Array, speed: 'normal' | 'slow') {
-  // Normal: as big as the connection allows (max 180 bytes – bigger confuses some printers).
-  // Slow: tiny pieces with a pause, for printers that print garbage when rushed.
-  const chunk = speed === 'slow' ? 20 : Math.max(20, Math.min(180, l.mtu - 3));
-  const pause = speed === 'slow' ? 25 : l.withResponse ? 0 : 8;
+  // Pieces as big as the connection allows (max 180 bytes – bigger confuses some printers).
+  const chunk = Math.max(20, Math.min(180, l.mtu - 3));
+  const rate = RATE[speed];
+  const start = performance.now();
   for (let i = 0; i < data.length; i += chunk) {
     const part = numbersToDataView(Array.from(data.subarray(i, i + chunk)));
     if (l.withResponse) await BleClient.write(l.deviceId, l.service, l.characteristic, part, { timeout: 8000 });
     else await BleClient.writeWithoutResponse(l.deviceId, l.service, l.characteristic, part, { timeout: 8000 });
-    if (pause) await sleep(pause);
+    // Wait until we are back on schedule (sent bytes ÷ rate).
+    const ahead = ((i + chunk) / rate) * 1000 - (performance.now() - start);
+    if (ahead > 1) await sleep(ahead);
   }
 }
 

@@ -4,11 +4,11 @@
  * Printer settings belong to this phone only.
  */
 import { BleClient } from '@capacitor-community/bluetooth-le';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { testSlip } from '../../core/slips';
 import type { PrinterConfig, PrinterKind } from '../../core/types';
 import { isAndroid, isIOS, isNative } from '../../platform/device';
-import { chooseBlePrinter, bleDisconnect } from '../../printing/ble';
+import { bleDisconnect, scanForPrinters, type FoundDevice } from '../../printing/ble';
 import { PosPrinter, type PairedDevice, type UsbPrinter } from '../../printing/nativePlugin';
 import { kindsAvailable, printSlips } from '../../printing/printer';
 import { useApp } from '../../state/app';
@@ -90,16 +90,34 @@ export function PrinterScreen() {
     }
   }
 
+  // Our own list of nearby Bluetooth printers (the phone's list is full of "Unknown" devices).
+  const [scan, setScan] = useState<{ open: boolean; list: FoundDevice[]; looking: boolean }>({ open: false, list: [], looking: false });
+  const stopScan = useRef<null | (() => Promise<void>)>(null);
+  const endScan = () => {
+    void stopScan.current?.();
+    stopScan.current = null;
+    setScan((x) => ({ ...x, looking: false }));
+  };
   const pickBle = async () => {
     setError(null);
+    await bleDisconnect();
+    setScan({ open: true, list: [], looking: true });
     try {
-      const d = await chooseBlePrinter();
-      update({ kind: 'ble', deviceId: d.deviceId, deviceName: d.name });
+      stopScan.current = await scanForPrinters((list) => setScan((x) => ({ ...x, list })), 20_000);
+      setTimeout(() => setScan((x) => ({ ...x, looking: false })), 20_000);
     } catch (e) {
+      setScan({ open: false, list: [], looking: false });
       const msg = String((e as Error)?.message ?? e);
       if (!/cancel/i.test(msg)) setError(msg);
     }
   };
+  const chooseFound = (d: FoundDevice) => {
+    endScan();
+    setScan((x) => ({ ...x, open: false }));
+    update({ kind: 'ble', deviceId: d.deviceId, deviceName: d.name });
+    say(`Printer chosen: ${d.name}`);
+  };
+  useEffect(() => () => void stopScan.current?.(), []);
 
   const test = async () => {
     setError(null);
@@ -292,20 +310,32 @@ export function PrinterScreen() {
           {cfg.cut !== 'cutter' && (
             <Stepper title="Pause between slips" hint="Seconds to tear off a slip before the next one prints." value={cfg.tearPauseSec} min={0} max={10} unit="s" onChange={(tearPauseSec) => update({ tearPauseSec })} />
           )}
-          <Stepper title="Blank lines after each slip" hint="More lines if the last line stays inside the printer." value={cfg.feedLines} min={0} max={10} onChange={(feedLines) => update({ feedLines })} />
+          <Stepper title="Blank lines before each slip" hint="Space above the first line. 0 saves paper." value={cfg.topLines ?? 0} min={0} max={8} onChange={(topLines) => update({ topLines })} />
+          <Stepper
+            title="Blank lines after each slip"
+            hint={cfg.cut === 'cutter' ? 'Usually 0 – the printer feeds up to its cutter by itself.' : 'More lines if the last line stays inside the printer.'}
+            value={cfg.feedLines}
+            min={0}
+            max={10}
+            onChange={(feedLines) => update({ feedLines })}
+          />
           <div className="srow col">
             <div className="srow-text">
               <div className="srow-title">
                 <b>Print as</b>
               </div>
-              <div className="srow-hint">Choose “Picture” if slips come out as strange letters or blank.</div>
+              <div className="srow-hint">
+                {cfg.mode === 'image'
+                  ? 'Picture: the app’s clean font, exactly like the preview. A little slower on Bluetooth.'
+                  : 'Text: the printer’s own letters. Fastest. Logo and lines still print as pictures.'}
+              </div>
             </div>
             <Seg
               value={cfg.mode}
               onChange={(mode) => update({ mode })}
               options={[
-                { value: 'text', label: 'Text (fast)' },
-                { value: 'image', label: 'Picture' },
+                { value: 'image', label: 'Picture (best look)' },
+                { value: 'text', label: 'Text (fastest)' },
               ]}
             />
           </div>
@@ -330,10 +360,43 @@ export function PrinterScreen() {
         </Section>
       )}
 
+      <Sheet
+        open={scan.open}
+        onClose={() => (endScan(), setScan((x) => ({ ...x, open: false })))}
+        title={scan.looking ? 'Looking for printers…' : 'Bluetooth printers nearby'}
+      >
+        <p className="muted">Switch the printer on and keep it close. Tap it when it appears.</p>
+        <div className="scanlist">
+          {scan.list.map((d) => (
+            <button key={d.deviceId} className={`kind ${cfg.deviceId === d.deviceId ? 'on' : ''}`} onClick={() => chooseFound(d)}>
+              <span className="kind-ic">
+                <Icon name={d.printer ? 'printer' : 'bluetooth'} size={20} />
+              </span>
+              <span className="kind-t">
+                <b>{d.name}</b>
+                <small>{[d.printer ? 'Printer' : 'Other device', signal(d.rssi)].filter(Boolean).join(' · ')}</small>
+              </span>
+              <span className="radio">{cfg.deviceId === d.deviceId && <i />}</span>
+            </button>
+          ))}
+          {scan.looking && (
+            <div className="scanning">
+              <span className="spin" /> Searching…
+            </div>
+          )}
+          {!scan.looking && !scan.list.length && <Row title="No printer found" hint="Is it switched on? Is Bluetooth on? Try again." />}
+        </div>
+        {!scan.looking && (
+          <button className="btn ghost block" onClick={pickBle}>
+            <Icon name="arrows-clockwise" size={16} /> Search again
+          </button>
+        )}
+      </Sheet>
+
       <Sheet open={askCut} onClose={() => setAskCut(false)} title="Did it print?">
         <p className="muted">Look at the test slip. Did the paper cut by itself at the end?</p>
         <div className="col-btns">
-          <button className="btn primary block" onClick={() => (update({ cut: 'cutter' }), setAskCut(false), say('Saved: the printer cuts by itself'))}>
+          <button className="btn primary block" onClick={() => (update({ cut: 'cutter', feedLines: 0 }), setAskCut(false), say('Saved: the printer cuts by itself'))}>
             Yes, it cut the paper
           </button>
           <button className="btn ghost block" onClick={() => (update({ cut: 'tear' }), setAskCut(false), say('Saved: tear-off printer'))}>
@@ -352,6 +415,12 @@ export function PrinterScreen() {
       </Sheet>
     </Page>
   );
+}
+
+/** Signal strength in words. */
+function signal(rssi?: number): string {
+  if (rssi == null) return '';
+  return rssi > -60 ? 'very close' : rssi > -75 ? 'close' : 'far';
 }
 
 function Stepper({ title, hint, value, min, max, unit = '', onChange }: { title: string; hint: string; value: number; min: number; max: number; unit?: string; onChange: (v: number) => void }) {

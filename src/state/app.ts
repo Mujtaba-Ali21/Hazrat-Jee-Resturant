@@ -16,13 +16,13 @@ import { LICENCE } from '../config/licence';
 import type { LicenceState, LicenceStatus } from '../core/licence';
 import { buildSlips, type Slip, type SlipContext, type TokenState } from '../core/slips';
 import { businessDay } from '../core/time';
-import type { BaseDoc, Collection, Item, Lang, LedgerEntry, Order, OrderLine, OrderType, Party, PayMethod, PrinterConfig, Shift, ShopSettings, StockItem, StockMove } from '../core/types';
+import type { BaseDoc, Collection, Item, Lang, LedgerEntry, Orient, Order, OrderLine, OrderType, Party, PayMethod, PrinterConfig, Shift, ShopSettings, StockItem, StockMove } from '../core/types';
 import { currentShift, nextChange } from '../core/shifts';
 import { newId } from '../core/ids';
 import { unitCosts, useCost, useOf } from '../core/inventory';
 import { heartbeat } from '../data/devices';
 import { openStore } from '../data/store';
-import { buzz } from '../platform/device';
+import { buzz, isNative } from '../platform/device';
 import * as lic from '../data/licence';
 import * as repo from '../data/repo';
 import * as updates from '../data/updates';
@@ -116,6 +116,8 @@ interface AppState {
   costs: Record<string, number>;
   /** Screen language on THIS device. */
   lang: Lang;
+  /** Screen turning on this device. */
+  orient: Orient;
   /** Who is at the counter on this device (printed on bills, shown in Insights). */
   cashier: string;
   /** Checkout extras for the order being taken. */
@@ -168,6 +170,7 @@ interface AppState {
   setDiscount(n: number, note?: string): void;
   setDelivery(fee: number, customer: { name: string; phone: string; address: string }): void;
   setLang(l: Lang): Promise<void>;
+  setOrient(o: Orient): Promise<void>;
   setCashier(name: string): Promise<void>;
   reloadStock(): Promise<void>;
   addMoves(moves: StockMove[]): Promise<void>;
@@ -234,6 +237,7 @@ export const useApp = create<AppState>()((set, get) => ({
   moves: [],
   costs: {},
   lang: 'both',
+  orient: 'auto',
   cashier: '',
   discount: 0,
   discountNote: '',
@@ -257,6 +261,13 @@ export const useApp = create<AppState>()((set, get) => ({
       await get().reloadStock();
       await get().reloadKhata();
       const meta = await openStore();
+      // The shop asked for one menu for now (no day shift): switch shifts off once.
+      // The owner can turn them back on in Settings → Shifts.
+      // (Marked in the shop's own settings, so it happens once per shop, not once per device.)
+      {
+        const sh = get().shop;
+        if (sh && !sh.shiftsReset1) await get().saveShop({ shiftsReset1: true, ...(sh.shifts?.on ? { shifts: { ...sh.shifts, on: false } } : {}) });
+      }
       const manual = await meta.getMeta<{ shift: Shift; until: number }>('shiftManual');
       if (manual) set({ shiftManual: manual });
       setInterval(() => set({ clockTick: Date.now() }), 60_000);
@@ -266,6 +277,11 @@ export const useApp = create<AppState>()((set, get) => ({
         cashier: (await meta.getMeta<string>('cashier')) ?? '',
       });
       applyLang(get().lang);
+      {
+        const tablet = Math.min(screen.width, screen.height) >= 600;
+        set({ orient: (await meta.getMeta<Orient>('orient')) ?? (tablet ? 'auto' : 'portrait') });
+        void applyOrient(get().orient);
+      }
       // When the online backup brings in changes (e.g. menu edited on another device), redraw.
       sync.onPulled = (cols) => {
         if (cols.some((c) => ['settings', 'counters', 'categories', 'optionGroups', 'items'].includes(c))) void get().reloadMenu();
@@ -472,6 +488,12 @@ export const useApp = create<AppState>()((set, get) => ({
 
   setDelivery(deliveryFee, customer) {
     set({ deliveryFee: Math.max(0, Math.round(deliveryFee)), customer, given: null });
+  },
+
+  async setOrient(orient) {
+    await (await openStore()).setMeta('orient', orient);
+    set({ orient });
+    await applyOrient(orient);
   },
 
   async setLang(lang) {
@@ -822,6 +844,18 @@ function defaultType(_shop: ShopSettings | null): OrderType {
 }
 
 const clearExtras = () => ({ discount: 0, discountNote: '', deliveryFee: 0, customer: { name: '', phone: '', address: '' }, partyId: null, paidNow: 0 });
+
+/** Keep the screen upright, sideways, or let it turn with the device (installed app only). */
+async function applyOrient(o: Orient) {
+  if (!isNative) return;
+  try {
+    const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+    if (o === 'auto') await ScreenOrientation.unlock();
+    else await ScreenOrientation.lock({ orientation: o });
+  } catch {
+    /* not supported on this device */
+  }
+}
 
 /** Language on screen: data-lang on <html> drives the CSS (Urdu words read right-to-left; the layout stays put). */
 function applyLang(lang: Lang) {

@@ -95,7 +95,7 @@ describe('slips', () => {
     expect(slips.map((s) => s.title)).toEqual(['Token 31 - Fries', 'Token 12 - Zinger Burger']);
     const first = text(slips[0]);
     const last = text(slips[1]);
-    expect(first).toContain('TOKEN 31');
+    expect(first.slice(0, 2)).toEqual(['TOKEN', '31']); // "TOKEN" small, the number huge
     expect(first.join(' ')).not.toContain('F-31');
     expect(first.some((l) => l.includes('Order 57') && l.includes('1/2'))).toBe(true);
     expect(first).toContain('5 x Rs 100');
@@ -168,7 +168,7 @@ describe('slip modes (one turn slip per customer)', () => {
     const slips = buildSlips(o, { shop: hj, counters });
     expect(slips.map((s) => s.kind)).toEqual(['product', 'bill']);
     const kitchen = text(slips[0]);
-    expect(kitchen).toContain('TOKEN 57');
+    expect(kitchen.slice(0, 2)).toEqual(['TOKEN', '57']);
     expect(kitchen).toContain('TABLE 6');
     expect(kitchen).toContain('2 x Fries (Rs 100)');
     expect(kitchen).toContain('1 x Zinger Burger');

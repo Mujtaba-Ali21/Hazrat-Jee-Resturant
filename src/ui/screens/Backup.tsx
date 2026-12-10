@@ -37,6 +37,17 @@ export function BackupScreen() {
   const say = useApp((s) => s.say);
   const [lastFile, setLastFile] = useState<number | null>(null);
   const [joining, setJoining] = useState(false);
+  const [chooseStart, setChooseStart] = useState(false);
+  const startNew = async () => {
+    setChooseStart(false);
+    setBusy(true);
+    try {
+      await sync.enableNew();
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
+    setBusy(false);
+  };
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -76,17 +87,25 @@ export function BackupScreen() {
                 onChange={async (v) => {
                   setErr(null);
                   if (!v) return setConfirmOff(true);
-                  setBusy(true);
-                  try {
-                    await sync.enableNew();
-                  } catch (e) {
-                    setErr(String((e as Error)?.message ?? e));
-                  }
-                  setBusy(false);
+                  setChooseStart(true);
                 }}
                 label="Online backup"
               />
             </Row>
+            <Sheet open={chooseStart} onClose={() => setChooseStart(false)} title="Switch on online backup">
+              <p className="muted">
+                Is the app already running on another phone or tablet of this shop? Then <b>link</b> this one to it – the menu, sales and the licence come
+                over by themselves. Starting a new backup makes this phone a separate shop.
+              </p>
+              <div className="col-btns">
+                <button className="btn primary block" onClick={() => (setChooseStart(false), setJoining(true))}>
+                  Link to my shop (another phone has it)
+                </button>
+                <button className="btn ghost block" onClick={() => void startNew()}>
+                  This is the shop’s first phone – start
+                </button>
+              </div>
+            </Sheet>
             {on && info.shopCode && (
               <div className="shopcode">
                 <span className="lab">Shop code – keep it secret</span>
@@ -106,6 +125,14 @@ export function BackupScreen() {
             )}
             {!on && (
               <Row title="Link to my shop" hint="Already using the app on another phone? Type its shop code here." onClick={() => setJoining(true)} chevron />
+            )}
+            {on && (
+              <Row
+                title="Link to a different shop"
+                hint="This phone started its own backup by mistake? Type the shop code of the shop’s main phone. Sales made here are kept and copied over."
+                onClick={() => setJoining(true)}
+                chevron
+              />
             )}
             {(err || info.error) && <p className="err pad">{err ?? info.error}</p>}
             {busy && <p className="hint pad">Starting…</p>}

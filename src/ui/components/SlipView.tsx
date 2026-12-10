@@ -2,8 +2,10 @@
  * Shows a slip on screen the way the printer will print it
  * (same lines, same widths – see core/slips.ts).
  */
+import { useEffect, useState } from 'react';
 import type { Slip, SlipLine } from '../../core/slips';
 import { columnsFor, padRow, smallColumnsFor, wrapText } from '../../printing/encode';
+import { slipPictureUrl } from '../../printing/printer';
 
 /** Caption above a slip on screen, matching what's printed on it. */
 export function slipCaption(slips: Slip[], i: number): string {
@@ -16,7 +18,30 @@ export function slipCaption(slips: Slip[], i: number): string {
   return `Slip ${products.indexOf(s) + 1} of ${products.length} – ${s.title}`;
 }
 
+/**
+ * The slip as the exact black-and-white dots that go to the printer (picture
+ * mode), on "paper". Until that picture is ready (a few milliseconds) – or if
+ * it can't be made – a text version is shown.
+ */
 export function SlipView({ slip, paper = 58 }: { slip: Slip; paper?: 58 | 80 }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const key = JSON.stringify(slip.lines) + paper;
+  useEffect(() => {
+    let live = true;
+    slipPictureUrl(slip, paper)
+      .then((u) => live && setUrl(u))
+      .catch(() => live && setUrl(null));
+    return () => {
+      live = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (url) {
+    return (
+      <div className={`slip pic p${paper}`}>
+        <img src={url} alt={slip.title} />
+      </div>
+    );
+  }
   const cols = columnsFor(paper);
   return (
     <div className={`slip p${paper}`} style={{ ['--cols' as string]: cols, ['--scols' as string]: smallColumnsFor(paper) }}>

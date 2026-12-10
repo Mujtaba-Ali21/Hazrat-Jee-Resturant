@@ -43,6 +43,8 @@ export interface PosPrinterPlugin {
 
   /** Open the phone's print screen with this web page. */
   printHtml(options: { html: string; name: string }): Promise<void>;
+  /** Android: colour behind the status / navigation bars (#rrggbb). */
+  setWindowColor(options: { color: string }): Promise<void>;
 }
 
 export const PosPrinter = registerPlugin<PosPrinterPlugin>('PosPrinter');

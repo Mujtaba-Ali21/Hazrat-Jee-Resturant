@@ -211,6 +211,8 @@ export interface ShopSettings extends BaseDoc {
   expenseCats?: string[];
   /** Day menu / evening menu (see Item.shift). */
   shifts?: ShiftSettings;
+  /** Shifts were switched off once for everyone (Dec 2026: one menu for now). */
+  shiftsReset1?: boolean;
   /**
    * Logo printed at the top of bills: a black-and-white PNG as a data URL, 'brand' = the
    * logo that comes with the app, '' = no logo. Each printer can still switch it off.
@@ -221,6 +223,8 @@ export interface ShopSettings extends BaseDoc {
 }
 
 export type Lang = 'en' | 'ur' | 'both';
+/** Screen turning on one device: follow the device, or keep it upright / sideways. */
+export type Orient = 'auto' | 'portrait' | 'landscape';
 
 /* ───────────────────────────── Orders ───────────────────────────── */
 
@@ -493,8 +497,12 @@ export interface PrinterConfig {
   cut: CutMode;
   /** Seconds to wait between slips on tear-off printers, so each can be torn off. */
   tearPauseSec: number;
-  /** Extra blank lines fed after each slip so the last line clears the tear bar / cutter. */
+  /** Extra blank lines after each slip (printers with a cutter already feed up to the cutter by themselves). */
   feedLines: number;
+  /** Blank lines before each slip. Default 0. */
+  topLines?: number;
+  /** Settings version: 2 = after the ESC/POS rewrite (old "after" lines were reset once for cutter printers). */
+  v?: number;
   /** Bluetooth LE speed: 'normal' or 'slow' (slow fixes garbled prints on some cheap printers). */
   bleSpeed: 'normal' | 'slow';
   /**

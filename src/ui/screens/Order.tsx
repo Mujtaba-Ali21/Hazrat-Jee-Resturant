@@ -170,11 +170,12 @@ export function OrderScreen() {
       {!wide && <CartSheet open={cartOpen && cart.length > 0} onClose={() => setCartOpen(false)} />}
     </div>
   );
-  if (!wide) return screen;
+  // Nothing picked yet: the menu gets the whole width; the order panel appears with the first item.
+  if (!wide || cart.length === 0) return screen;
   return (
     <div className="order-wide">
       {screen}
-      {cart.length > 0 ? <CartSheet open panel onClose={() => {}} /> : <EmptyPanel />}
+      <CartSheet open panel onClose={() => {}} />
     </div>
   );
 }
@@ -763,24 +764,10 @@ function PanelWrap({ head, foot, children }: { open: boolean; onClose: () => voi
   );
 }
 
-/** Empty order panel (wide screens, nothing tapped yet). */
-function EmptyPanel() {
-  const t = useT();
-  const next = useApp((s) => s.next.orderNo);
-  return (
-    <aside className="cart-panel empty-panel" aria-label="Order">
-      <div className="ep">
-        <Icon name="receipt" size={38} />
-        <b>{t('New order', 'نیا آرڈر')} <span className="num">#{next}</span></b>
-        <span>{t('Tap items on the left to add them.', 'آئٹم شامل کرنے کے لیے بائیں طرف دبائیں۔')}</span>
-      </div>
-    </aside>
-  );
-}
-
 /** True on tablets in landscape and computers: the order stays open on the right. */
 function useWide(): boolean {
-  const q = '(min-width: 820px) and (min-aspect-ratio: 5/4)';
+  // Tablets in landscape, computers, and phones turned sideways: the order stays open on the right.
+  const q = '(min-width: 640px) and (min-aspect-ratio: 5/4)';
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches);
   useEffect(() => {
     const m = window.matchMedia?.(q);

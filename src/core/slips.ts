@@ -245,9 +245,10 @@ export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
 
     if (customers) lines.push(...header(shopName, headerLines, logo));
     // The token: big and in the middle, so the kitchen can call it out.
-    lines.push({ t: 'text', text: token ? `TOKEN ${tokenLabel(token)}` : 'ORDER', align: 'center', bold: true, size: 2 });
+    if (token) lines.push(...tokenBlock(tokenLabel(token)));
+    else lines.push({ t: 'text', text: 'ORDER', align: 'center', bold: true, size: 2 });
     if (kitchen) {
-      lines.push({ t: 'text', text: orderTypeText(order), align: 'center', bold: true, tall: true });
+      lines.push({ t: 'text', text: orderTypeText(order), align: 'center', bold: true });
       lines.push({ t: 'text', text: [`Order ${order.number}`, time(order.createdAt), order.staff ? `Waiter ${order.staff}` : ''].filter(Boolean).join(' | '), align: 'center', small: true });
     } else {
       if (counter?.name) lines.push({ t: 'text', text: counter.name.toUpperCase(), align: 'center', bold: true });
@@ -289,7 +290,7 @@ export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
     const lines: SlipLine[] = [...header(shopName, headerLines, logo)];
     // One kitchen slip → one token: print it big, the customer listens for it.
     const only = order.tokens.length === 1 && order.tokens[0].itemId === ORDER_SLIP_KEY ? order.tokens[0] : null;
-    if (only) lines.push({ t: 'text', text: `TOKEN ${tokenLabel(only)}`, align: 'center', bold: true, size: 2 });
+    if (only) lines.push({ t: 'text', text: `TOKEN ${tokenLabel(only)}`, align: 'center', bold: true, size: 2 }, { t: 'gap', n: 0.5 });
     lines.push({ t: 'row', left: orderTypeText(order), right: time(order.createdAt), bold: true });
     lines.push({
       t: 'row',
@@ -318,6 +319,14 @@ export function buildSlips(order: Order, ctx: SlipContext): Slip[] {
   if (ctx.demo) for (const s of slips) s.lines.unshift(demoLine()), s.lines.push(demoLine());
 
   return slips;
+}
+
+/** "TOKEN" small, the number huge – the first thing the kitchen and the customer see. */
+function tokenBlock(label: string): SlipLine[] {
+  return [
+    { t: 'text', text: 'TOKEN', align: 'center', bold: true },
+    { t: 'text', text: label, align: 'center', bold: true, size: 3 },
+  ];
 }
 
 const demoLine = (): SlipLine => ({ t: 'text', text: DEMO_STAMP, align: 'center', bold: true });
