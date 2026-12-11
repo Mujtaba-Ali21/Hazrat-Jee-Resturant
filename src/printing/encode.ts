@@ -96,7 +96,28 @@ export function wrapText(text: string, cols: number, indent = 0): string[] {
 /** Logo pictures, ready to print: black-and-white canvases keyed by their src (see printer.ts). */
 export type LogoCanvases = Record<string, HTMLCanvasElement>;
 
-export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Partial<Pick<PrinterConfig, 'cut' | 'topLines'>>;
+export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Partial<Pick<PrinterConfig, 'cut' | 'topLines' | 'topMm' | 'bottomMm'>>;
+
+/** Space above the first line, in mm (the old setting was in lines of about 4 mm). */
+export function topMmOf(cfg: SlipPrintConfig): number {
+  return Math.max(0, cfg.topMm ?? (cfg.topLines ?? 0) * 4);
+}
+
+/** Space under the last line before the cut, in mm (printers with a cutter). */
+export function bottomMmOf(cfg: SlipPrintConfig): number {
+  return Math.min(30, Math.max(MIN_BOTTOM_MM, cfg.bottomMm ?? 10));
+}
+/** Below this the Speed-X cut through the last line. */
+export const MIN_BOTTOM_MM = 4;
+
+/** Blank lines at the very start or end of a slip only waste paper (the settings decide that space). */
+function trimGaps(lines: SlipLine[]): SlipLine[] {
+  let a = 0;
+  let b = lines.length;
+  while (a < b && lines[a].t === 'gap') a++;
+  while (b > a && lines[b - 1].t === 'gap') b--;
+  return lines.slice(a, b);
+}
 
 /** The bytes for one slip in text mode, ending with paper feed and a cut. */
 export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases = {}): Uint8Array {
@@ -104,21 +125,23 @@ export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases
   // Font A, normal size, explicitly: after a reset some printers (Speed-X) fall back to a
   // narrower font, and then every row is too short and the amounts don't reach the edge.
   const p = new EscPos().init().font('A').size(1, 1);
-  if (cfg.topLines) p.feedLines(cfg.topLines);
+  const top = topMmOf(cfg);
+  if (top) p.feedDots(top * 8);
 
-  for (const line of slip.lines) {
+  const lines = trimGaps(slip.lines);
+  lines.forEach((line, i) => {
     if (line.t === 'logo') {
       const c = logos[line.src];
       if (c) {
         const { bits, widthBytes, height } = canvasBits(c, 128);
         p.align('center');
-        writePicture(p, bits, widthBytes, height);
+        writePicture(p, bits, widthBytes, height, 240, i === 0);
         p.align('left');
       }
-      continue;
+      return;
     }
     writeLine(p, line, cols, cfg.paper);
-  }
+  });
 
   finish(p, cfg);
   return p.encode();
@@ -186,13 +209,12 @@ function ruleLine(p: EscPos, paper: 58 | 80) {
  * Tear-off printers: feed the chosen number of lines past the tear bar.
  */
 function finish(p: EscPos, cfg: SlipPrintConfig) {
-  if (cfg.feedLines > 0) p.feedLines(cfg.feedLines);
   if (cfg.cut === 'tear') {
-    if (!cfg.feedLines) p.feedLines(3);
+    p.feedLines(cfg.feedLines > 0 ? cfg.feedLines : 3);
   } else {
-    // A little extra before "feed to the cutter": on the Speed-X the cut otherwise went
-    // through the middle of the last line.
-    p.feedDots(80).feedAndCut();
+    // The Speed-X does not feed up to its cutter by itself (the cut went through the last
+    // line), so we feed the chosen space (default 10 mm, about the head-to-cutter distance) first.
+    p.feedDots(bottomMmOf(cfg) * 8).feedAndCut();
   }
 }
 
@@ -202,9 +224,10 @@ function finish(p: EscPos, cfg: SlipPrintConfig) {
  */
 export function encodeCanvas(canvas: HTMLCanvasElement, cfg: SlipPrintConfig): Uint8Array {
   const p = new EscPos().init();
-  if (cfg.topLines) p.feedLines(cfg.topLines);
+  const top = topMmOf(cfg);
+  if (top) p.feedDots(top * 8);
   const { bits, widthBytes, height } = canvasBits(canvas, 150);
-  writePicture(p, bits, widthBytes, height);
+  writePicture(p, bits, widthBytes, height, 240, true);
   finish(p, cfg);
   return p.encode();
 }

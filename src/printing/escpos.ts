@@ -8,6 +8,8 @@
  */
 export class EscPos {
   private parts: number[] = [];
+  /** The font and size asked for last: sent again with every line (see line()). */
+  private cur = { font: 0, size: 0 };
 
   /** ESC @ – reset the printer to its defaults (font A, left, normal size). */
   init(): this {
@@ -38,12 +40,14 @@ export class EscPos {
   size(w: number, h: number): this {
     const cw = Math.min(8, Math.max(1, w)) - 1;
     const ch = Math.min(8, Math.max(1, h)) - 1;
-    return this.raw(0x1d, 0x21, (cw << 4) | ch);
+    this.cur.size = (cw << 4) | ch;
+    return this.raw(0x1d, 0x21, this.cur.size);
   }
 
   /** ESC M n – font A (12×24, normal) or B (9×17, small). */
   font(f: 'A' | 'B'): this {
-    return this.raw(0x1b, 0x4d, f === 'B' ? 1 : 0);
+    this.cur.font = f === 'B' ? 1 : 0;
+    return this.raw(0x1b, 0x4d, this.cur.font);
   }
 
   /** Plain ASCII text (anything else must be swapped out before – see toPrintable). */
@@ -55,8 +59,13 @@ export class EscPos {
     return this;
   }
 
+  /**
+   * One line of text. Font and size are sent again right before it: the Speed-X SP-90A
+   * (Hoin inside) falls back to its narrow font after a line feed or an alignment change,
+   * so lines printed without this came out about 3/4 wide and the amounts didn't reach the edge.
+   */
   line(s = ''): this {
-    return this.text(s).raw(0x0a);
+    return this.raw(0x1b, 0x4d, this.cur.font, 0x1d, 0x21, this.cur.size).text(s).raw(0x0a);
   }
 
   /** ESC d n – print and feed n lines. */
@@ -136,7 +145,7 @@ export function canvasBits(canvas: HTMLCanvasElement, threshold = 150): { bits: 
  *  • The rest goes in strips of at most `band` rows, so printers with little
  *    memory never get more than they can hold.
  */
-export function writePicture(p: EscPos, bits: Uint8Array, widthBytes: number, height: number, band = 240): void {
+export function writePicture(p: EscPos, bits: Uint8Array, widthBytes: number, height: number, band = 240, trimTop = false): void {
   const STEP = 24;
   const blank = (y: number) => {
     if (y >= height) return true;
@@ -145,6 +154,8 @@ export function writePicture(p: EscPos, bits: Uint8Array, widthBytes: number, he
     return true;
   };
   let y = 0;
+  // At the very top of a slip: white rows of the picture are just skipped (no paper fed).
+  if (trimTop) while (y < height && blank(y)) y++;
   while (y < height) {
     let b = y;
     while (b < height && blank(b)) b++;

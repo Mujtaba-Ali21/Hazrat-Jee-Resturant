@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from 'react';
 import { testSlip } from '../../core/slips';
 import type { PrinterConfig, PrinterKind } from '../../core/types';
 import { isAndroid, isIOS, isNative } from '../../platform/device';
-import { bleDisconnect, scanForPrinters, type FoundDevice } from '../../printing/ble';
+import { askBluetoothOn, bleDisconnect, bluetoothState, openBluetoothSettings, scanForPrinters, whenBluetoothOn, type BtState, type FoundDevice } from '../../printing/ble';
 import { PosPrinter, type PairedDevice, type UsbPrinter } from '../../printing/nativePlugin';
 import { kindsAvailable, printSlips } from '../../printing/printer';
+import { MIN_BOTTOM_MM, bottomMmOf, topMmOf } from '../../printing/encode';
 import { useApp } from '../../state/app';
 import { Field, Page, Row, Section, Seg } from '../components/bits';
 import { Icon } from '../components/Icon';
@@ -49,6 +50,9 @@ export function PrinterScreen() {
   const shopName = useApp((s) => s.shop?.nameEn ?? 'Shop');
   const say = useApp((s) => s.say);
   const [paired, setPaired] = useState<PairedDevice[] | null>(null);
+  const [pairedOff, setPairedOff] = useState(false);
+  const stopPairedWait = useRef<null | (() => void)>(null);
+  useEffect(() => () => stopPairedWait.current?.(), []);
   const [usb, setUsb] = useState<UsbPrinter[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [askCut, setAskCut] = useState(false);
@@ -77,7 +81,11 @@ export function PrinterScreen() {
     try {
       const r = await PosPrinter.listPaired();
       setPaired([...r.devices].sort((a, b) => Number(b.printer) - Number(a.printer)));
-      if (!r.enabled) setError('Bluetooth is off. Switch it on, then tap Refresh.');
+      setPairedOff(!r.enabled);
+      if (!r.enabled) {
+        stopPairedWait.current?.();
+        stopPairedWait.current = whenBluetoothOn(() => void loadPaired());
+      }
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     }
@@ -91,24 +99,37 @@ export function PrinterScreen() {
   }
 
   // Our own list of nearby Bluetooth printers (the phone's list is full of "Unknown" devices).
-  const [scan, setScan] = useState<{ open: boolean; list: FoundDevice[]; looking: boolean }>({ open: false, list: [], looking: false });
+  // The sheet always opens: with Bluetooth off it says so, offers to switch it on, and starts
+  // looking by itself the moment Bluetooth comes on (no sheet that flashes and vanishes).
+  const [scan, setScan] = useState<{ open: boolean; list: FoundDevice[]; looking: boolean; bt: BtState; err?: string }>({ open: false, list: [], looking: false, bt: 'on' });
   const stopScan = useRef<null | (() => Promise<void>)>(null);
+  const stopWait = useRef<null | (() => void)>(null);
   const endScan = () => {
     void stopScan.current?.();
     stopScan.current = null;
+    stopWait.current?.();
+    stopWait.current = null;
     setScan((x) => ({ ...x, looking: false }));
   };
   const pickBle = async () => {
     setError(null);
+    endScan();
     await bleDisconnect();
-    setScan({ open: true, list: [], looking: true });
+    setScan({ open: true, list: [], looking: true, bt: 'on' });
+    const bt = await bluetoothState();
+    if (bt !== 'on') {
+      setScan({ open: true, list: [], looking: false, bt });
+      if (bt === 'off') stopWait.current = whenBluetoothOn(() => void pickBle());
+      return;
+    }
     try {
       stopScan.current = await scanForPrinters((list) => setScan((x) => ({ ...x, list })), 20_000);
       setTimeout(() => setScan((x) => ({ ...x, looking: false })), 20_000);
     } catch (e) {
-      setScan({ open: false, list: [], looking: false });
       const msg = String((e as Error)?.message ?? e);
-      if (!/cancel/i.test(msg)) setError(msg);
+      const st = await bluetoothState();
+      setScan({ open: true, list: [], looking: false, bt: st, err: st === 'on' && !/cancel/i.test(msg) ? msg : undefined });
+      if (st === 'off') stopWait.current = whenBluetoothOn(() => void pickBle());
     }
   };
   const chooseFound = (d: FoundDevice) => {
@@ -193,6 +214,7 @@ export function PrinterScreen() {
             </span>
           }
         >
+          {pairedOff && <BtOff state="off" onOn={() => void loadPaired()} />}
           {paired === null && <Row title="Looking…" />}
           {paired?.length === 0 && <Row title="Nothing paired yet" hint="Pair the printer in Android’s Bluetooth settings first, then tap Refresh." />}
           {paired?.map((d) => (
@@ -310,15 +332,33 @@ export function PrinterScreen() {
           {cfg.cut !== 'cutter' && (
             <Stepper title="Pause between slips" hint="Seconds to tear off a slip before the next one prints." value={cfg.tearPauseSec} min={0} max={10} unit="s" onChange={(tearPauseSec) => update({ tearPauseSec })} />
           )}
-          <Stepper title="Blank lines before each slip" hint="Space above the first line. 0 saves paper." value={cfg.topLines ?? 0} min={0} max={8} onChange={(topLines) => update({ topLines })} />
           <Stepper
-            title="Blank lines after each slip"
-            hint={cfg.cut === 'cutter' ? 'Usually 0 – the printer feeds up to its cutter by itself.' : 'More lines if the last line stays inside the printer.'}
-            value={cfg.feedLines}
+            title="Space above (mm)"
+            hint={cfg.cut === 'cutter' ? 'Extra space before the first line. 0 = as little as the printer allows (about 1 cm always stays: the gap between its print head and cutter).' : 'Extra space before the first line. 0 saves paper.'}
+            value={topMmOf(cfg)}
             min={0}
-            max={10}
-            onChange={(feedLines) => update({ feedLines })}
+            max={20}
+            onChange={(topMm) => update({ topMm, topLines: 0 })}
           />
+          {cfg.cut === 'cutter' ? (
+            <Stepper
+              title="Space below (mm)"
+              hint={`Paper fed after the last line, before the cut. Less saves paper – but if the cut goes through the last line, add 1–2. Speed-X: 8–10.`}
+              value={bottomMmOf(cfg)}
+              min={MIN_BOTTOM_MM}
+              max={30}
+              onChange={(bottomMm) => update({ bottomMm })}
+            />
+          ) : (
+            <Stepper
+              title="Blank lines after each slip"
+              hint="More lines if the last line stays inside the printer."
+              value={cfg.feedLines}
+              min={0}
+              max={10}
+              onChange={(feedLines) => update({ feedLines })}
+            />
+          )}
           <div className="srow col">
             <div className="srow-text">
               <div className="srow-title">
@@ -365,7 +405,11 @@ export function PrinterScreen() {
         onClose={() => (endScan(), setScan((x) => ({ ...x, open: false })))}
         title={scan.looking ? 'Looking for printers…' : 'Bluetooth printers nearby'}
       >
+        {scan.bt !== 'on' ? (
+          <BtOff state={scan.bt} onOn={() => void pickBle()} />
+        ) : (<>
         <p className="muted">Switch the printer on and keep it close. Tap it when it appears.</p>
+        {scan.err && <p className="err">{scan.err}</p>}
         <div className="scanlist">
           {scan.list.map((d) => (
             <button key={d.deviceId} className={`kind ${cfg.deviceId === d.deviceId ? 'on' : ''}`} onClick={() => chooseFound(d)}>
@@ -391,6 +435,7 @@ export function PrinterScreen() {
             <Icon name="arrows-clockwise" size={16} /> Search again
           </button>
         )}
+        </>)}
       </Sheet>
 
       <Sheet open={askCut} onClose={() => setAskCut(false)} title="Did it print?">
@@ -439,5 +484,42 @@ function Stepper({ title, hint, value, min, max, unit = '', onChange }: { title:
         </button>
       </span>
     </Row>
+  );
+}
+
+/** Bluetooth is off / not allowed: say it plainly and offer the way out. */
+export function BtOff({ state, onOn }: { state: BtState; onOn: () => void }) {
+  const say = useApp((s) => s.say);
+  return (
+    <div className="btoff">
+      <span className="btoff-ic"><Icon name="bluetooth" size={30} /><i /></span>
+      {state === 'denied' ? (
+        <>
+          <b>Bluetooth is not allowed for this app</b>
+          <p className="muted">Allow “Bluetooth” for this app in the phone’s settings, then come back.</p>
+          <button className="btn primary block" onClick={() => void openBluetoothSettings()}><Icon name="gear" size={17} /> Open settings</button>
+        </>
+      ) : state === 'none' ? (
+        <>
+          <b>No Bluetooth on this device</b>
+          <p className="muted">Use a WiFi or USB printer instead.</p>
+        </>
+      ) : (
+        <>
+          <b>Bluetooth is off</b>
+          {isAndroid ? (
+            <>
+              <p className="muted">Switch it on to find and use the printer.</p>
+              <button className="btn primary block" onClick={async () => ((await askBluetoothOn()) ? onOn() : say('Bluetooth is still off'))}>
+                <Icon name="bluetooth" size={17} /> Turn on Bluetooth
+              </button>
+            </>
+          ) : (
+            <p className="muted">Swipe down from the top-right corner and tap the Bluetooth button. This continues by itself once it is on.</p>
+          )}
+          <div className="scanning"><span className="spin" /> Waiting for Bluetooth…</div>
+        </>
+      )}
+    </div>
   );
 }

@@ -11,7 +11,7 @@
 import type { Slip } from '../core/slips';
 import type { PrinterConfig } from '../core/types';
 import { bytesToBase64, isNative, platform, sleep } from '../platform/device';
-import { bleDisconnect, bleWrite } from './ble';
+import { askBluetoothOn, bleDisconnect, bleWrite, bluetoothState } from './ble';
 import { encodeCanvas, encodeSlip } from './encode';
 import { canvasBits } from './escpos';
 import { PosPrinter } from './nativePlugin';
@@ -169,6 +169,8 @@ async function sendBytes(cfg: PrinterConfig, data: Uint8Array): Promise<void> {
       return bleWrite(cfg.deviceId, data, cfg.bleSpeed);
     case 'classic':
       if (!cfg.deviceId) throw new Error('Choose the Bluetooth printer first (Settings → Printer).');
+      // Bluetooth off: Android asks right here ("Turn on Bluetooth?") instead of failing.
+      if (isNative && (await bluetoothState()) === 'off' && !(await askBluetoothOn())) throw new Error('Bluetooth is off');
       await bleDisconnect(); // a printer talks to one connection at a time
       return PosPrinter.classicWrite({
         address: cfg.deviceId,
@@ -256,9 +258,12 @@ async function systemPrint(html: string, name: string): Promise<void> {
 }
 
 /** Turn technical errors into plain words. */
+/** The message when Bluetooth is off (screens look for it to offer "Turn on Bluetooth"). */
+export const BT_OFF = 'Bluetooth is off. Switch it on – the slips print by themselves then.';
+
 function friendly(e: unknown, cfg: PrinterConfig): string {
   const msg = String((e as Error)?.message ?? e);
-  if (/not.*enabled|bluetooth.*off|disabled/i.test(msg)) return 'Bluetooth is off. Switch it on and try again.';
+  if (/not.*enabled|bluetooth.*off|powered off|disabled/i.test(msg)) return BT_OFF;
   if (/permission/i.test(msg)) return 'The app is not allowed to use the printer. Allow it in the phone\'s settings and try again.';
   if (/timeout|timed out|ETIMEDOUT/i.test(msg)) {
     return cfg.kind === 'tcp'

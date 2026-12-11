@@ -25,6 +25,7 @@ import type { BaseDoc, Collection } from '../core/types';
 import { claimFreeBlock, registerDevice } from '../data/devices';
 import { DATED, openStore } from '../data/store';
 import { connectFirebase, firebaseConfigured } from './firebase';
+import { isNative } from '../platform/device';
 
 const COLLECTIONS: Collection[] = ['settings', 'counters', 'categories', 'optionGroups', 'items', 'stock', 'control', 'parties', 'orders', 'moves', 'expenses', 'logs', 'ledger', 'devices'];
 const PUSH_BATCH = 400; // Firestore allows 500 writes per batch
@@ -57,6 +58,8 @@ class SyncEngine {
   private settings: SyncSettings = { enabled: false, shopCode: null };
   private running: Promise<void> | null = null;
   private again = false;
+  /** Linked while the first download failed: claim this device's token numbers after the first full sync. */
+  private claimAfterSync = false;
   private soonTimer: ReturnType<typeof setTimeout> | null = null;
   private online = true;
   /** Newest time the server has stamped on anything we downloaded (catches a phone clock set back). */
@@ -120,7 +123,9 @@ class SyncEngine {
     if (code.length !== 19) throw new Error('A shop code has 16 letters and numbers, like PK7Q-M3XD-9TWA-HF2C.');
     const { db, fs } = await connectFirebase();
     // Check the code is real before switching over.
-    const probe = await fs.getDocs(fs.query(fs.collection(db, 'shops', code, 'settings'), fs.limit(1)));
+    const probe = await withTimeout(fs.getDocs(fs.query(fs.collection(db, 'shops', code, 'settings'), fs.limit(1))), 30_000).catch((e) => {
+      throw new Error(friendly(e));
+    });
     if (probe.empty) throw new Error('No shop found with this code. Check the letters and try again.');
     const local = await openStore();
     // This phone takes the shop's menu and settings (its own sample menu is dropped),
@@ -130,8 +135,15 @@ class SyncEngine {
     await this.save({ enabled: true, shopCode: code });
     await this.resetCursors(code);
     await this.syncNow(); // also downloads the list of devices…
-    await claimFreeBlock(); // …so this one can take the next free token numbers (501, 1001 …)
-    await this.syncNow();
+    if (this.info.status === 'ok') {
+      await claimFreeBlock(); // …so this one can take the next free token numbers (501, 1001 …)
+      await this.syncNow();
+    } else {
+      // Linked, but the first download didn't finish (slow internet): it carries on by itself,
+      // and the token block is claimed after the first full download (see run()).
+      this.claimAfterSync = true;
+      await local.setMeta('sync-claim', true); // remembered across restarts
+    }
     return code;
   }
 
@@ -181,6 +193,12 @@ class SyncEngine {
         this.set({ status: 'syncing', error: null });
         try {
           await this.run(this.settings.shopCode!);
+          if (this.claimAfterSync || (await (await openStore()).getMeta<boolean>('sync-claim'))) {
+            this.claimAfterSync = false;
+            await claimFreeBlock();
+            await (await openStore()).setMeta('sync-claim', false);
+            this.again = true;
+          }
           const now = Date.now();
           await (await openStore()).setMeta('lastSyncAt', now);
           this.set({ status: 'ok', lastSyncAt: now, error: null });
@@ -228,11 +246,13 @@ class SyncEngine {
           await local.putFromRemote(col, take);
           if (!changed.includes(col)) changed.push(col);
         }
+        // Keep what came so far: if the internet drops on the next page, the next try starts here
+        // (before, a slow first download began from zero every time and never finished).
+        // Step back 1 second: a record written in the same millisecond is fetched again rather than missed.
+        if (newest > cursor) await local.setMeta(cursorKey, newest - 1000);
         if (snap.size < PULL_PAGE) break;
         last = snap.docs[snap.docs.length - 1];
       }
-      // Step back 1 second: a record written in the same millisecond is fetched again rather than missed.
-      if (newest > cursor) await local.setMeta(cursorKey, newest - 1000);
       if (newest > this.serverTime) this.serverTime = newest;
     }
     if (changed.length) this.onPulled(changed);
@@ -289,7 +309,8 @@ function withTimeout<T>(p: Promise<T>, ms = 25_000): Promise<T> {
 function friendly(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
   const msg = String((e as Error)?.message ?? e);
-  if (msg === 'timeout' || code === 'unavailable') return 'The internet is too slow right now. Will try again.';
+  if (msg === 'timeout' || code === 'unavailable')
+    return isNative ? 'The internet is too slow right now. Will try again.' : 'Can’t reach the online backup from this browser right now (slow internet, or an ad-blocker / VPN blocking Google). Will try again.';
   if (code === 'permission-denied') {
     const col = (e as { col?: string })?.col;
     return `Firebase refused the data${col ? ` (${col})` : ''}. Publish the latest security rules – firebase/firestore.rules (see README).`;

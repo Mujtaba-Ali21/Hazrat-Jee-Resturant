@@ -3,7 +3,9 @@
  * Print again / Undo / New order.
  */
 import { useEffect, useRef, useState } from 'react';
-import { buzz } from '../../platform/device';
+import { buzz, isAndroid } from '../../platform/device';
+import { askBluetoothOn, whenBluetoothOn } from '../../printing/ble';
+import { BT_OFF } from '../../printing/printer';
 import { rs } from '../../core/money';
 import { tokenLabel, tokenName } from '../../core/slips';
 import { retryLastPrint, useApp } from '../../state/app';
@@ -26,6 +28,12 @@ export function DoneScreen() {
   useBackHandler(true, newOrder);
 
   const { order, slips, state, progress, error } = last;
+  // Bluetooth was off: print by itself the moment it comes back on (rush hour – no hunting for buttons).
+  const btOff = state === 'failed' && error === BT_OFF;
+  useEffect(() => {
+    if (!btOff) return;
+    return whenBluetoothOn(() => void retryLastPrint());
+  }, [btOff, order.id]);
   const undoLeft = Math.max(0, Math.ceil((last.undoUntil - now) / 1000));
   const tokens = order.tokens;
   const many = tokens.length > 1;
@@ -106,7 +114,17 @@ export function DoneScreen() {
 
       <div className="acts">
         <div className="two">
-          {state === 'failed' ? (
+          {btOff && isAndroid ? (
+            <button
+              className="btn2"
+              onClick={async () => {
+                if (await askBluetoothOn()) await retryLastPrint();
+              }}
+            >
+              <Icon name="bluetooth" size={20} />
+              <span className="lbl">Turn on Bluetooth</span>
+            </button>
+          ) : state === 'failed' ? (
             <button
               className="btn2"
               disabled={busy}
@@ -206,7 +224,7 @@ function Status({
           <span className="ring bad">
             <Icon name="warning" size={18} fill />
           </span>
-          Not printed
+          Not printed – order is saved
         </div>
         <p className="err">{error}</p>
       </div>

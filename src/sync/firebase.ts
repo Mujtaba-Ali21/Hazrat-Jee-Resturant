@@ -13,6 +13,7 @@
  * starts just as fast without it.
  */
 import type { Firestore } from 'firebase/firestore';
+import { isNative } from '../platform/device';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
@@ -49,6 +50,10 @@ export function connectFirebase(): Promise<{ db: Firestore; fs: FirestoreModule 
         // doesn't need its own offline copy.
         localCache: fs.memoryLocalCache(),
         ignoreUndefinedProperties: true,
+        // Website: plain request/answer instead of a streaming connection. Some networks and
+        // browsers hold streamed answers back, and then every download "timed out" for ever
+        // (seen when linking the website to a shop). The phone apps stream fine.
+        ...(isNative ? {} : { experimentalForceLongPolling: true }),
       });
       return { db, fs };
     })().catch((e) => {

@@ -505,8 +505,12 @@ export interface PrinterConfig {
   tearPauseSec: number;
   /** Extra blank lines after each slip (printers with a cutter already feed up to the cutter by themselves). */
   feedLines: number;
-  /** Blank lines before each slip. Default 0. */
+  /** Old: blank lines before each slip (now topMm). */
   topLines?: number;
+  /** Space above the first line of each slip, mm. Default 0. */
+  topMm?: number;
+  /** Printers with a cutter: space under the last line before the cut, mm. Default 10. */
+  bottomMm?: number;
   /** Settings version: 2 = after the ESC/POS rewrite (old "after" lines were reset once for cutter printers). */
   v?: number;
   /** Bluetooth LE speed: 'normal' or 'slow' (slow fixes garbled prints on some cheap printers). */

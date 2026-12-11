@@ -198,7 +198,6 @@ export function LicenceScreen() {
           />
         )}
       </Section>
-      <Controls />
       <Section title={L.demo || !L.usable ? 'Activate' : 'Enter a new code'} hint="You get the code from Vyranium on WhatsApp after paying. Copy the whole message and paste it here.">
         <div className="pad">
           <CodeBox onDone={back} />
@@ -258,39 +257,4 @@ export function LockScreen() {
   );
 }
 
-const FEATURE_NAMES: [keyof import('../../core/licence').Features, string][] = [
-  ['inv', 'Stock / inventory'], ['ins', 'Detailed insights'], ['exp', 'Expenses & profit'], ['del', 'Delivery orders'], ['sync', 'Online sync & backup'],
-];
 
-/** What Vyranium has set for this shop (from the code): features, bill rules, locked settings, waiting changes. */
-function Controls() {
-  const L = useApp((s) => s.licence);
-  const st = useApp((s) => s.licState);
-  const on = (k: (typeof FEATURE_NAMES)[number][0]) => (k === 'ins' ? L.features.ins >= 2 : !!L.features[k]);
-  const rc = L.rc;
-  const bill: string[] = [];
-  if (rc.cr) bill.push(rc.cr.length ? `Credit: ${rc.cr.join(' / ')}` : 'No credit line');
-  if (rc.ad) bill.push(`Extra line: ${rc.ad}`);
-  if (rc.hd) bill.push('Header set by Vyranium');
-  if (rc.ft) bill.push('Footer set by Vyranium');
-  if (rc.hide?.length) bill.push(`Hidden: ${rc.hide.join(', ')}`);
-  return (
-    <Section title="Set by Vyranium" ur="وائرینیم کی ترتیبات" hint="These come inside the signed code and can't be changed on this device.">
-      <div className="pad">
-        <div className="feat-list">
-          {FEATURE_NAMES.map(([k, n]) => (
-            <span key={k} className={`feat ${on(k) ? 'on' : 'off'}`}>
-              <Icon name={on(k) ? 'check-circle' : 'prohibit'} size={15} fill /> {n}
-            </span>
-          ))}
-          {L.features.dev > 0 && <span className="feat on"><Icon name="device-mobile" size={15} /> Up to {L.features.dev} devices</span>}
-        </div>
-        {bill.length > 0 && <p className="muted small">Bills – {bill.join(' · ')}</p>}
-        {L.locked.length > 0 && <p className="muted small">Locked settings: {L.locked.join(', ')}</p>}
-        {(st?.queue ?? []).map((q) => (
-          <p key={q.payload.i} className="small"><Icon name="clock" size={14} /> A change from Vyranium starts {new Date(q.payload.at ?? 0).toLocaleString('en-GB')}.</p>
-        ))}
-      </div>
-    </Section>
-  );
-}

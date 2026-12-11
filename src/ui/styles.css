@@ -1437,3 +1437,10 @@ svg.food { width: 100%; height: 100%; display: block; }
 .cart-panel .pay-seg > button svg { display: none; }
 .totrow .v { white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 520px) { .cart-panel .totrow .v { font-size: 23px; } .cart-panel .totrow .k .cnt { display: none; } }
+/* Bluetooth is off */
+.btoff { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 6px 4px 4px; }
+.btoff b { font-size: 17px; }
+.btoff p { margin: 0 0 4px; }
+.btoff .btn { margin-top: 4px; }
+.btoff-ic { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--well-2); display: grid; place-items: center; color: var(--ink-2); }
+.btoff-ic i { position: absolute; width: 3px; height: 46px; background: var(--neg, #c0392b); border-radius: 2px; transform: rotate(45deg); box-shadow: 0 0 0 2px var(--well-2); }

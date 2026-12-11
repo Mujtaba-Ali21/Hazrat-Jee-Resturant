@@ -43,11 +43,72 @@ export interface FoundDevice {
 
 const PRINTER_NAME = /print|printer|pos|thermal|receipt|speed|hoin|xprinter|rongta|gprinter|munbyn|mpt|rpp|pt-?\d|xp-?\d|tp-?\d|mtp|hm-?e|bt-?\d|bluetooth printer/i;
 
+/** Bluetooth right now: on, off, not allowed for this app, or not there at all. */
+export type BtState = 'on' | 'off' | 'denied' | 'none';
+
+export async function bluetoothState(): Promise<BtState> {
+  if (!isNative) return 'on';
+  try {
+    await init();
+  } catch (e) {
+    const m = String((e as Error)?.message ?? e);
+    if (/unauthori|denied|permission|not allowed/i.test(m)) return 'denied';
+    if (/unsupported|not available|no bluetooth/i.test(m)) return 'none';
+    return 'off'; // iPhone: starting Bluetooth fails while it is switched off
+  }
+  try {
+    return (await BleClient.isEnabled()) ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+/** Android: the phone's own "Turn on Bluetooth?" box. iPhone can't – returns false. */
+export async function askBluetoothOn(): Promise<boolean> {
+  if (!isAndroid) return (await bluetoothState()) === 'on';
+  try {
+    await init();
+    await BleClient.requestEnable();
+  } catch {
+    /* said no */
+  }
+  return (await bluetoothState()) === 'on';
+}
+
+/** Android: Bluetooth settings. iPhone: this app's settings (where Bluetooth can be allowed). */
+export async function openBluetoothSettings(): Promise<void> {
+  try {
+    if (isAndroid) await BleClient.openBluetoothSettings();
+    else await BleClient.openAppSettings();
+  } catch {
+    /* nothing to open (website) */
+  }
+}
+
+/** Calls `onOn` once Bluetooth is on (checks every 1.5 s). Returns a stop function. */
+export function whenBluetoothOn(onOn: () => void): () => void {
+  let stopped = false;
+  const tick = async () => {
+    if (stopped) return;
+    if ((await bluetoothState()) === 'on') {
+      stopped = true;
+      onOn();
+    } else setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1500);
+  return () => {
+    stopped = true;
+  };
+}
+
 async function bluetoothOn(): Promise<void> {
+  const st = await bluetoothState();
+  if (st === 'denied') throw new Error('permission: Bluetooth is not allowed for this app');
+  if (st === 'off' && !(await askBluetoothOn())) throw new Error('Bluetooth is off');
   await init();
   if (isNative && !(await BleClient.isEnabled())) {
     if (isAndroid) await BleClient.requestEnable();
-    else throw new Error('Bluetooth is off. Switch it on in Control Centre.');
+    else throw new Error('Bluetooth is off');
   }
 }
 
@@ -94,7 +155,7 @@ let link: Link | null = null;
 
 async function connect(deviceId: string): Promise<Link> {
   if (link?.deviceId === deviceId) return link;
-  await init();
+  await bluetoothOn(); // off: Android asks to switch it on; iPhone says so plainly
   if (link) await BleClient.disconnect(link.deviceId).catch(() => {});
   link = null;
   // After the app restarts, iPhone and Chrome first need to "find" the remembered printer again.

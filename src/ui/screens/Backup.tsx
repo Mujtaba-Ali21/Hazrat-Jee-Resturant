@@ -341,7 +341,8 @@ export function JoinSheet({ open, onClose, code, setCode, onJoined }: { open: bo
             // The shop's licence comes with it (the "control" record): use it now, not at the next check.
             await useApp.getState().refreshLicence(false, true);
             const lic = useApp.getState().licence;
-            say(lic.demo ? 'Linked! The shop’s menu and sales are here now.' : `Linked! Menu, sales and the licence (${lic.id}) are here now.`);
+            if (sync.info.status !== 'ok') say('Linked to the shop. Its menu and sales are still downloading – this carries on by itself.');
+            else say(lic.demo ? 'Linked! The shop’s menu and sales are here now.' : `Linked! Menu, sales and the licence (${lic.id}) are here now.`);
             onClose();
             onJoined?.();
           } catch (e) {
