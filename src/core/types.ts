@@ -243,6 +243,8 @@ export interface ChosenOption {
   nameEn: string;
   nameUr: string;
   price: number;
+  /** The usual free answer of a pick-one question ("normal" spice): not printed. Extras the item comes with (masala, ketchup) still print. */
+  def?: boolean;
 }
 
 /**

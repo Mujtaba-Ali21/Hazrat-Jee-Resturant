@@ -39,7 +39,9 @@ function text(s: Slip): string[] {
 describe('cart', () => {
   it('uses the default toppings when an item is tapped', () => {
     const l = tap('item-fries', 1);
-    expect(lineDetail(l)).toBe('Rs 100, masala, ketchup');
+    // "Masala" is the usual answer of a pick-one question (Masala / No masala): not repeated on screen or slip.
+    expect(lineDetail(l)).toBe('Rs 100, ketchup');
+    expect(lineDetail(tap('item-fries', 1, 1, ['ch-nomasala', 'ch-ketchup']))).toContain('no masala');
     expect(l.unitPrice).toBe(100);
   });
 

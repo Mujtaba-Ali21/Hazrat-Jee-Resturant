@@ -34,13 +34,14 @@ export function defaultChoices(item: Item, groups: OptionGroup[]): string[] {
 export function makeLine(p: Pick, groups: OptionGroup[]): OrderLine {
   const size = p.item.sizes.find((s) => s.id === p.sizeId) ?? p.item.sizes[0];
   const options: ChosenOption[] = [];
+  const usual = defaultChoices(p.item, groups);
   // Keep options in the order of the item's groups, so the same pick always gives the same key.
   for (const gid of p.item.optionGroupIds) {
     const g = groups.find((x) => x.id === gid);
     if (!g) continue;
     for (const c of g.choices) {
       if (p.choiceIds.includes(c.id)) {
-        options.push({ groupId: g.id, choiceId: c.id, nameEn: c.nameEn, nameUr: c.nameUr, price: c.price });
+        options.push({ groupId: g.id, choiceId: c.id, nameEn: c.nameEn, nameUr: c.nameUr, price: c.price, ...(g.kind === 'one' && usual.includes(c.id) && !c.price ? { def: true } : {}) });
       }
     }
   }
@@ -120,6 +121,6 @@ export function lineDetail(l: OrderLine): string {
   const parts: string[] = [];
   const size = sizeText(l.sizeEn, l.basePrice, l.sizeCount);
   if (size) parts.push(size);
-  for (const o of l.options) parts.push(o.price ? `${o.nameEn.toLowerCase()} +${o.price}` : o.nameEn.toLowerCase());
+  for (const o of l.options) if (!o.def) parts.push(o.price ? `${o.nameEn.toLowerCase()} +${o.price}` : o.nameEn.toLowerCase());
   return parts.join(', ');
 }

@@ -18,6 +18,7 @@ import { Icon } from '../components/Icon';
 import type { IconName } from '../icons-data';
 import { Sheet } from '../components/Sheet';
 import { SlipView } from '../components/SlipView';
+import { PrintPreview, useSampleSlips } from '../components/PrintPreview';
 
 const KINDS: Record<PrinterKind, { title: string; hint: string; icon: IconName }> = {
   ble: {
@@ -58,6 +59,7 @@ export function PrinterScreen() {
   const [askCut, setAskCut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  const sample = useSampleSlips();
   const [host, setHost] = useState(cfg.host ?? '');
   const [port, setPort] = useState(String(cfg.port ?? 9100));
 
@@ -334,7 +336,7 @@ export function PrinterScreen() {
           )}
           <Stepper
             title="Space above (mm)"
-            hint={cfg.cut === 'cutter' ? 'Extra space before the first line. 0 = as little as the printer allows (about 1 cm always stays: the gap between its print head and cutter).' : 'Extra space before the first line. 0 saves paper.'}
+            hint={cfg.cut === 'cutter' ? 'Extra space before the first line. 0 = as little as the printer allows (about 1.5 cm always stays: the gap between its print head and cutter).' : 'Extra space before the first line. 0 saves paper.'}
             value={topMmOf(cfg)}
             min={0}
             max={20}
@@ -397,6 +399,11 @@ export function PrinterScreen() {
               />
             </div>
           )}
+        </Section>
+      )}
+      {cfg.kind !== 'none' && cfg.kind !== 'system' && (
+        <Section title="How it will print" hint="Changes as you change the settings above. Picture mode and the spacing are exact; in text mode the letters are the printer's own.">
+          <PrintPreview cfg={cfg} slips={sample.slice(0, 2)} />
         </Section>
       )}
 

@@ -1,11 +1,10 @@
 /**
  * Settings (owner only).
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { DEVELOPER_ABOUT } from '../../config/developer';
-import { cartTotal, defaultChoices, makeLine } from '../../core/cart';
-import { buildSlips, groupLines, issueTokens } from '../../core/slips';
-import type { Order, PayMethod, SlipMode } from '../../core/types';
+import { useSampleSlips } from '../components/PrintPreview';
+import type { PayMethod, SlipMode } from '../../core/types';
 import { useApp } from '../../state/app';
 import type { SyncInfo } from '../../sync/sync';
 import { Field, L, Page, Row, Section, Seg, Switch, Ur, useT } from '../components/bits';
@@ -366,29 +365,8 @@ function NamesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 /** A made-up order from the real menu, to show what the switches change. */
 function SampleSlips({ open, onClose }: { open: boolean; onClose: () => void }) {
   const shop = useApp((s) => s.shop)!;
-  const items = useApp((s) => s.items);
-  const counters = useApp((s) => s.counters);
-  const groups = useApp((s) => s.optionGroups);
   const paper = useApp((s) => s.printer.paper);
-  const slips = useMemo(() => {
-    if (!open) return [];
-    const food = items.filter((i) => !i.fridge && i.available);
-    const fridge = items.find((i) => i.fridge);
-    const pick = [food[0], food.find((f) => f.counterId !== food[0]?.counterId) ?? food[1], fridge].filter((x): x is NonNullable<typeof x> => !!x);
-    const lines = pick.map((item, k) => makeLine({ item, sizeId: item.sizes[Math.min(1, item.sizes.length - 1)].id, choiceIds: defaultChoices(item, groups), qty: k === 0 ? 2 : 1 }, groups));
-    if (!lines.length) return [];
-    const total = cartTotal(lines);
-    const { groups: g } = groupLines(lines, counters, shop.fridgeSlips, shop.slipMode);
-    const { tokens } = issueTokens(g, counters, {}, 1);
-    const given = Math.ceil((total + 1) / 500) * 500;
-    const order: Order = {
-      id: 'sample', updatedAt: 0, day: '2026-01-01', createdAt: Date.now(), number: 1, lines, total,
-      type: 'eat' as const,
-      ...(shop.staff?.length ? { staff: shop.staff[0] } : {}),
-      pay: 'cash', given, change: given - total, tokens, status: 'done', deviceId: '',
-    };
-    return buildSlips(order, { ...useApp.getState().slipCtx(), shop, counters });
-  }, [open, items, counters, groups, shop]);
+  const slips = useSampleSlips(open);
   return (
     <Sheet open={open} onClose={onClose} title="Sample slips" tall>
       <p className="muted">

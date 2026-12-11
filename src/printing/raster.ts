@@ -94,6 +94,8 @@ function layout(ctx: Ctx, slip: Slip, L: Look, logos: LogoCanvases, draw: boolea
         const indent = l.indent ? Math.round(l.indent * px * 0.55) : 0;
         const lines = wrapPx(ctx, l.text, inner - indent);
         const lh = l.size === 3 ? Math.round(px * 1.02) : L.lh(px);
+        // Big words (TOKEN 6) get a little air above them, so they never touch a dashed line.
+        if (px > L.base * 1.3 && y > 12) y += Math.round(px * 0.22);
         for (const r of lines) {
           if (draw) {
             const align = l.align ?? 'left';

@@ -203,13 +203,13 @@ function writeLine(p: EscPos, l: SlipLine, cols: number) {
  * (the printer knows the distance, so the last line is never cut through).
  * Tear-off printers: feed the chosen number of lines past the tear bar.
  */
-function finish(p: EscPos, cfg: SlipPrintConfig) {
+function finish(p: EscPos, cfg: SlipPrintConfig, extraDots = 0) {
   if (cfg.cut === 'tear') {
     p.feedLines(cfg.feedLines > 0 ? cfg.feedLines : 3);
   } else {
     // The Speed-X does not feed up to its cutter by itself (the cut went through the last
     // line), so we feed the chosen space (default 10 mm, about the head-to-cutter distance) first.
-    p.feedDots(bottomMmOf(cfg) * 8).feedAndCut();
+    p.feedDots(bottomMmOf(cfg) * 8 + extraDots).feedAndCut();
   }
 }
 
@@ -223,6 +223,9 @@ export function encodeCanvas(canvas: HTMLCanvasElement, cfg: SlipPrintConfig): U
   if (top) p.feedDots(top * 8);
   const { bits, widthBytes, height } = canvasBits(canvas, 150);
   writePicture(p, bits, widthBytes, height, 240, true);
-  finish(p, cfg);
+  // A picture stops right under its last dots, while text mode's last line feed already moves
+  // the paper on. On the Speed-X a picture slip ended right at the cut with the same setting that
+  // left ≈ 9 mm under text – so pictures get 10 mm more, and "Space below" looks the same in both modes.
+  finish(p, cfg, 80);
   return p.encode();
 }

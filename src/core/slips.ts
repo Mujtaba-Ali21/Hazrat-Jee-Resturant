@@ -394,7 +394,8 @@ function lineRows(lines: OrderLine[], withPrices: boolean, withName: boolean, de
     const left = `${l.qty} x ${what}`;
     if (withPrices) out.push({ t: 'row', left, right: lineTotal(l).toLocaleString('en-US'), bold: true });
     else out.push({ t: 'text', text: left, bold: true, tall: true });
-    const extras = l.options.map((o) => (o.price ? `+ ${o.nameEn.toLowerCase()}` : o.nameEn.toLowerCase()));
+    // The usual free choice ("normal" spice) is what everyone gets – printing it is only noise.
+    const extras = l.options.filter((o) => !o.def).map((o) => (o.price ? `+ ${o.nameEn.toLowerCase()}` : o.nameEn.toLowerCase()));
     if (extras.length) out.push({ t: 'text', text: extras.join(', '), small: kitchen ? false : true, wrap: true, indent: 3 });
     if (kitchen && descs[l.itemId]) out.push({ t: 'text', text: descs[l.itemId], small: true, wrap: true, indent: 3 });
   }
