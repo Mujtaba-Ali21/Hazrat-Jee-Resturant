@@ -53,16 +53,16 @@ describe('printer bytes', () => {
     expect(tooSmall.endsWith('<1b>J <1d>VB<0>')).toBe(true); // never below 4 mm = 32 dots
   });
 
-  it('every line carries font A + size again (the Speed-X drops back to its narrow font otherwise)', () => {
-    const lines = text.split('<a>').slice(0, -1).filter((l) => /[A-Za-z0-9-]{3}/.test(l));
-    expect(lines.length).toBeGreaterThan(5);
-    for (const l of lines) expect(l).toMatch(/<1b>M<[01]><1d>!<[0-9a-f]+>[^<]*$/);
+  it('never uses ESC a / ESC M (the Speed-X mixes them up): print mode only, centred with spaces', () => {
+    expect(text).not.toContain('<1b>a');
+    expect(text).not.toContain('<1b>M');
+    expect(text).toMatch(/<1b>!<8> {10,}TEST PRINT<a>/); // bold, centred by spaces
   });
 
   it('no blank lines at the start or end of a slip', () => {
     const slip = { ...testSlip('Shop', 80), lines: [{ t: 'gap' as const, n: 2 }, ...testSlip('Shop', 80).lines, { t: 'gap' as const, n: 3 }] };
     const t = show(encodeSlip(slip, { paper: 80, feedLines: 0, cut: 'cutter' }));
-    expect(t.startsWith('<1b>@<1b>M<0><1d>!<0><1b>a')).toBe(true);
+    expect(t.startsWith('<1b>@<1b>!<0><1b>!')).toBe(true);
     expect(t).not.toContain('<1b>d<3><1b>JP');
   });
 
@@ -74,9 +74,9 @@ describe('printer bytes', () => {
 
   it('space above the slip in mm (old setting in lines still works)', () => {
     const t = show(encodeSlip(testSlip('Shop', 58), { paper: 58, feedLines: 0, topMm: 5 }));
-    expect(t.startsWith('<1b>@<1b>M<0><1d>!<0><1b>J(')).toBe(true); // 5 mm = 40 dots
+    expect(t.startsWith('<1b>@<1b>!<0><1b>J(')).toBe(true); // 5 mm = 40 dots
     const old = show(encodeSlip(testSlip('Shop', 58), { paper: 58, feedLines: 0, topLines: 2 }));
-    expect(old.startsWith('<1b>@<1b>M<0><1d>!<0><1b>J@')).toBe(true); // 2 lines ≈ 8 mm = 64 dots
+    expect(old.startsWith('<1b>@<1b>!<0><1b>J@')).toBe(true); // 2 lines ≈ 8 mm = 64 dots
   });
 
   it('never prints big text squashed (tall-thin): big means double width and height', () => {

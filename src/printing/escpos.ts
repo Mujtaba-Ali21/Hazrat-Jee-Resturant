@@ -59,13 +59,18 @@ export class EscPos {
     return this;
   }
 
-  /**
-   * One line of text. Font and size are sent again right before it: the Speed-X SP-90A
-   * (Hoin inside) falls back to its narrow font after a line feed or an alignment change,
-   * so lines printed without this came out about 3/4 wide and the amounts didn't reach the edge.
-   */
   line(s = ''): this {
-    return this.raw(0x1b, 0x4d, this.cur.font, 0x1d, 0x21, this.cur.size).text(s).raw(0x0a);
+    return this.text(s).raw(0x0a);
+  }
+
+  /**
+   * ESC ! n – the oldest "print mode" command: font A, bold, double width / height in ONE byte.
+   * Text mode uses only this (no ESC a / ESC M): on the Speed-X SP-90A those two undo each
+   * other (alignment dropped the font, the font dropped the alignment), so slips came out
+   * 3/4 wide or not centred. Centring is done with spaces instead.
+   */
+  mode(o: { bold?: boolean; wide?: boolean; tall?: boolean; small?: boolean } = {}): this {
+    return this.raw(0x1b, 0x21, (o.small ? 0x01 : 0) | (o.bold ? 0x08 : 0) | (o.tall ? 0x10 : 0) | (o.wide ? 0x20 : 0));
   }
 
   /** ESC d n – print and feed n lines. */

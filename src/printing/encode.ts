@@ -122,9 +122,7 @@ function trimGaps(lines: SlipLine[]): SlipLine[] {
 /** The bytes for one slip in text mode, ending with paper feed and a cut. */
 export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases = {}): Uint8Array {
   const cols = columnsFor(cfg.paper);
-  // Font A, normal size, explicitly: after a reset some printers (Speed-X) fall back to a
-  // narrower font, and then every row is too short and the amounts don't reach the edge.
-  const p = new EscPos().init().font('A').size(1, 1);
+  const p = new EscPos().init().mode();
   const top = topMmOf(cfg);
   if (top) p.feedDots(top * 8);
 
@@ -133,62 +131,64 @@ export function encodeSlip(slip: Slip, cfg: SlipPrintConfig, logos: LogoCanvases
     if (line.t === 'logo') {
       const c = logos[line.src];
       if (c) {
+        // Centred inside a full-width picture (no ESC a – see EscPos.mode).
         const { bits, widthBytes, height } = canvasBits(c, 128);
-        p.align('center');
-        writePicture(p, bits, widthBytes, height, 240, i === 0);
-        p.align('left');
+        const full = dotsFor(cfg.paper) / 8;
+        const off = Math.max(0, Math.floor((full - widthBytes) / 2));
+        const wide = new Uint8Array(full * height);
+        for (let y = 0; y < height; y++) wide.set(bits.subarray(y * widthBytes, y * widthBytes + Math.min(widthBytes, full)), y * full + off);
+        writePicture(p, wide, full, height, 240, i === 0);
       }
       return;
     }
-    writeLine(p, line, cols, cfg.paper);
+    writeLine(p, line, cols);
   });
 
   finish(p, cfg);
   return p.encode();
 }
 
-function writeLine(p: EscPos, l: SlipLine, cols: number, paper: 58 | 80) {
+/** Text placed in a line of `room` characters: left, centred or right (with spaces). */
+export function placeText(text: string, room: number, align: 'left' | 'center' | 'right' = 'left'): string {
+  if (align === 'left' || text.length >= room) return text;
+  const pad = room - text.length;
+  return ' '.repeat(align === 'center' ? Math.floor(pad / 2) : pad) + text;
+}
+
+function writeLine(p: EscPos, l: SlipLine, cols: number) {
   switch (l.t) {
     case 'text': {
       const text = toPrintable(l.text);
-      p.align(l.align ?? 'left');
-      if (l.bold) p.bold(true);
-      if (l.small) {
-        p.font('B');
-        for (const w of l.wrap ? wrapText(text, smallColumnsFor(paper), l.indent ?? 0) : [text]) p.line(w);
-        p.font('A');
-      } else {
-        p.font('A');
-        // Big text: double (or more) width AND height, never "tall and thin" – that looks squashed.
-        const n = l.size && l.size > 1 ? l.size : l.tall ? 2 : 1;
-        const room = Math.floor(cols / n);
-        if (n > 1) p.size(n, n);
-        const rows = l.wrap || text.length > room ? wrapText(text, room, n > 1 ? 0 : (l.indent ?? 0)) : [text];
-        for (const r of rows) p.line(r);
-        if (n > 1) p.size(1, 1);
-      }
-      if (l.bold) p.bold(false);
-      if (l.align && l.align !== 'left') p.align('left');
+      // Big text: double (or more) width AND height, never "tall and thin" – that looks squashed.
+      const n = l.size && l.size > 1 ? Math.min(4, l.size) : l.tall ? 2 : 1;
+      const small = !!l.small && n === 1;
+      // Font B is 9 dots wide: 64 characters on 80 mm, 42 on 58 mm (Speed-X self-test: 64).
+      const room = small ? (cols === 48 ? 64 : 42) : Math.floor(cols / n);
+      p.mode({ bold: l.bold, wide: n === 2, tall: n === 2, small });
+      if (n > 2) p.size(n, n);
+      const rows = l.wrap || text.length > room ? wrapText(text, room, n > 1 ? 0 : (l.indent ?? 0)) : [text];
+      for (const r of rows) p.line(placeText(r, room, l.align));
+      if (n > 2) p.size(1, 1);
+      p.mode();
       break;
     }
     case 'row': {
       const left = toPrintable(l.left);
       const right = toPrintable(l.right);
       const half = Math.floor(cols / 2);
-      if (l.bold) p.bold(true);
       if (l.tall && left.length + right.length + 1 <= half) {
         // The total: both sides double size – easy to read across the counter.
-        p.size(2, 2);
+        p.mode({ bold: l.bold, wide: true, tall: true });
         for (const s of padRow(left, right, half)) p.line(s);
-        p.size(1, 1);
       } else {
+        p.mode({ bold: l.bold });
         for (const s of padRow(left, right, cols)) p.line(s);
       }
-      if (l.bold) p.bold(false);
+      p.mode();
       break;
     }
     case 'rule':
-      ruleLine(p, paper);
+      p.mode().line('-'.repeat(cols));
       break;
     case 'gap':
       p.feedLines(Math.max(1, Math.round(l.n)));
@@ -196,11 +196,6 @@ function writeLine(p: EscPos, l: SlipLine, cols: number, paper: 58 | 80) {
     case 'logo':
       break;
   }
-}
-
-/** A dashed line across the paper, in the printer's own font (no tiny pictures – see writePicture). */
-function ruleLine(p: EscPos, paper: 58 | 80) {
-  p.align('left').line('-'.repeat(columnsFor(paper)));
 }
 
 /**
