@@ -317,6 +317,8 @@ export interface Order extends BaseDoc {
   partyId?: ID;
   /** Udhar with part paid now: how much was paid at the counter (the rest goes on the khata). */
   paidNow?: number;
+  /** Its numbers came from the shop's shared online counter (several devices). */
+  sharedNo?: boolean;
   /** How the part paid now came in (cash when missing). */
   paidNowPay?: Exclude<PayMethod, 'udhar'>;
   /** Cost of everything sold (rupees, from stock prices at the time of sale). */

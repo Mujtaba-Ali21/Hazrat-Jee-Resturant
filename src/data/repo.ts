@@ -9,8 +9,8 @@
 import { cartTotal } from '../core/cart';
 import { newId } from '../core/ids';
 import { blankMenu, seedCategories, seedCounters, seedItems, seedOptionGroups, seedShop, seedStock } from '../brand/seed';
-import { lastNumbers, type NumberBlock } from '../core/numbers';
-import { groupLines, issueTokens, releaseTokens, type TokenState } from '../core/slips';
+import { BLOCK, lastNumbers, type NumberBlock } from '../core/numbers';
+import { ORDER_SLIP_KEY, groupLines, issueTokens, releaseTokens, type TokenState } from '../core/slips';
 import { businessDay } from '../core/time';
 import type {
   BaseDoc,
@@ -161,18 +161,32 @@ const dayKey = (day: string, block: NumberBlock) => `day:${day}@${block.base}`;
  * in its own block, so the website and a phone never give out the same token,
  * not even without internet).
  */
-async function dayCounters(day: string): Promise<DayCounters & { block: NumberBlock }> {
+async function dayCounters(day: string, multi = false): Promise<DayCounters & { block: NumberBlock }> {
   const db = await openStore();
-  const block = await getNumberBlock();
+  const own = await getNumberBlock();
+  // A shop with several devices shares 1, 2, 3 … online (sync/tokens.ts); offline each device then
+  // counts in the block AFTER its own (first device 501…, second 1001…), which nobody else uses.
+  const block = multi ? { ...own, base: own.base + BLOCK } : own;
   const saved = await db.getMeta<DayCounters>(dayKey(day, block));
   const orders = await db.ordersBetween<Order>(day, day);
   return { ...lastNumbers(orders, saved, await getDeviceId(), block), block };
 }
 
 /** The next token number of each counter (for the "Next token" pill). */
-export async function nextTokens(dayStartHour: number): Promise<{ day: string; next: TokenState; orderNo: number; first: number }> {
+export async function nextTokens(
+  dayStartHour: number,
+  shared?: { multi: boolean; peek: (day: string) => Promise<{ tokens: TokenState; orderNo: number } | null> },
+): Promise<{ day: string; next: TokenState; orderNo: number; first: number }> {
   const day = businessDay(Date.now(), dayStartHour);
-  const c = await dayCounters(day);
+  if (shared?.multi) {
+    const s = await shared.peek(day);
+    if (s) {
+      const next: TokenState = {};
+      for (const [k, v] of Object.entries(s.tokens)) next[k] = v + 1;
+      return { day, next, orderNo: s.orderNo + 1, first: 1 };
+    }
+  }
+  const c = await dayCounters(day, !!shared?.multi);
   const next: TokenState = {};
   for (const [k, v] of Object.entries(c.tokens)) next[k] = v + 1;
   return { day, next, orderNo: c.orderNo + 1, first: c.block.base + 1 };
@@ -208,14 +222,23 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Save a new order: gives it the order number and one token per product slip. */
-export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counter[]): Promise<Order> {
+export function placeOrder(
+  input: NewOrder,
+  shop: ShopSettings,
+  counters: Counter[],
+  /** Several devices: take the numbers from the shared online counter (null back = offline range). */
+  shared?: { multi: boolean; take: (day: string, counterIds: string[]) => Promise<{ tokens: TokenState; orderNo: number } | null> },
+): Promise<Order> {
   return serial(async () => {
     const db = await openStore();
     const now = Date.now();
     const day = businessDay(now, shop.dayStartHour);
-    const c = await dayCounters(day);
+    const c = await dayCounters(day, !!shared?.multi);
     const { groups } = groupLines(input.lines, counters, shop.fridgeSlips, shop.slipMode);
-    const { tokens, next } = issueTokens(groups, counters, c.tokens, c.orderNo + 1, c.block.base);
+    const ids = groups.filter((g) => g.itemId !== ORDER_SLIP_KEY).map((g) => g.counterId);
+    const got = shared?.multi ? await shared.take(day, ids) : null;
+    const { tokens, next } = got ? issueTokens(groups, counters, got.tokens, got.orderNo + 1, 0) : issueTokens(groups, counters, c.tokens, c.orderNo + 1, c.block.base);
+    const number = got ? got.orderNo + 1 : c.orderNo + 1;
     const sub = cartTotal(input.lines);
     const discount = Math.max(0, Math.min(sub, Math.round(input.discount ?? 0)));
     const deliveryFee = input.type === 'delivery' ? Math.max(0, Math.round(input.deliveryFee ?? 0)) : 0;
@@ -228,7 +251,8 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
       updatedAt: now,
       day,
       createdAt: now,
-      number: c.orderNo + 1,
+      number,
+      ...(got ? { sharedNo: true } : {}),
       lines: input.lines,
       total,
       type: input.type,
@@ -248,7 +272,8 @@ export function placeOrder(input: NewOrder, shop: ShopSettings, counters: Counte
       deviceId: await getDeviceId(),
     };
     await db.put('orders', [order]);
-    await db.setMeta<DayCounters>(dayKey(day, c.block), { tokens: next, orderNo: order.number });
+    // Shared numbers belong to the shop's online counter, not to this device's own range.
+    if (!got) await db.setMeta<DayCounters>(dayKey(day, c.block), { tokens: next, orderNo: order.number });
     // Udhar: the unpaid part goes on the customer's khata.
     if (order.partyId && total - paidNow > 0) {
       await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day, partyId: order.partyId, type: 'udhar', amount: total - paidNow, orderId: order.id, orderNo: order.number, ...(paidNow ? { note: `Bill Rs ${total.toLocaleString('en-US')}, paid Rs ${paidNow.toLocaleString('en-US')} now` } : {}), ...(input.cashier ? { by: input.cashier } : {}) } as LedgerEntry]);
@@ -273,7 +298,10 @@ export function undoOrder(order: Order, printed: boolean): Promise<void> {
       return;
     }
     await db.put('orders', [{ ...order, deleted: true }]);
-    const block = await getNumberBlock();
+    if (order.sharedNo) return; // shared numbers are never given back (another device may be past it)
+    // The range the order's number came from (own block, or the offline block after it).
+    const own = await getNumberBlock();
+    const block = { ...own, base: Math.floor(Math.max(0, order.number - 1) / BLOCK) * BLOCK };
     const saved = (await db.getMeta<DayCounters>(dayKey(order.day, block))) ?? { tokens: {}, orderNo: block.base };
     await db.setMeta<DayCounters>(dayKey(order.day, block), {
       tokens: releaseTokens(saved.tokens, order.tokens),

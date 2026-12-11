@@ -27,6 +27,7 @@ import * as lic from '../data/licence';
 import * as repo from '../data/repo';
 import * as updates from '../data/updates';
 import { printSlips, type PrintProgress } from '../printing/printer';
+import { isSharedShop, peekShared, takeShared } from '../sync/tokens';
 import { sync } from '../sync/sync';
 
 /* ───────────────────────── Navigation ───────────────────────── */
@@ -642,7 +643,7 @@ export const useApp = create<AppState>()((set, get) => ({
         discount, discountNote, deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         customer: orderType === 'delivery' || customer.phone ? customer : undefined, cashier: cashier || undefined,
         ...(pay === 'udhar' ? { partyId: get().partyId ?? undefined, paidNow: get().paidNow, paidNowPay: get().paidNowPay } : {}),
-      }, shop, counters);
+      }, shop, counters, { multi: await isSharedShop(), take: takeShared });
       if (order.partyId) void get().reloadKhata();
     } catch (e) {
       get().say('Could not save the order: ' + String((e as Error)?.message ?? e), 'error');
@@ -753,7 +754,7 @@ export const useApp = create<AppState>()((set, get) => ({
   async refreshNext() {
     const shop = get().shop;
     if (!shop) return;
-    const n = await repo.nextTokens(shop.dayStartHour);
+    const n = await repo.nextTokens(shop.dayStartHour, { multi: await isSharedShop(), peek: peekShared });
     set({ next: { day: n.day, tokens: n.next, orderNo: n.orderNo, first: n.first } });
   },
 

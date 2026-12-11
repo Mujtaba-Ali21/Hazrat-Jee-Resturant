@@ -242,12 +242,14 @@ function DeviceNumbers({ syncedAt }: { syncedAt: number | null }) {
 
   return (
     <Section
-      title="Token numbers on this device"
+      title="Token numbers"
       ur="ٹوکن نمبر"
-      hint="Each device counts in its own numbers, so the website and a phone never give out the same token – even when the internet is off. When it is back, the sales of all devices simply add up."
+      hint={devices.length >= 2
+        ? `With internet all ${devices.length} devices share one count: one prints 5, the next prints 6. Without internet this device uses its own numbers (from ${firstNumber((base ?? 0) + 500)}), so no token is ever given twice; back online it continues the shared count.`
+        : 'This device counts 1, 2, 3 … every day. Link a second device and both share one count online.'}
     >
       <div className="pad">
-        <p className="hint">Tokens on this device start at:</p>
+        <p className="hint">{devices.length >= 2 ? 'This device’s own range (used only without internet):' : 'Tokens on this device start at:'}</p>
         <Seg
           value={base}
           options={choices.map((b) => ({ value: b, label: String(firstNumber(b)) }))}
