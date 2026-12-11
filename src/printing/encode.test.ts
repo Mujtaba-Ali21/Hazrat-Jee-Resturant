@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { testSlip } from '../core/slips';
-import { encodeSlip, padRow, toPrintable } from './encode';
+import { bottomMmOf, encodeSlip, padRow, toPrintable } from './encode';
 
 /** Bytes → readable text, control bytes shown as <1b> etc. */
 function show(bytes: Uint8Array): string {
@@ -45,8 +45,12 @@ describe('printer bytes', () => {
     expect(text).toContain('Mujtaba | 0315-3380250');
   });
 
-  it('cutter: feeds the space below (default 10 mm = 80 dots), then cuts', () => {
-    expect(text.endsWith('<1b>JP<1d>VB<0>')).toBe(true); // ESC J 80, GS V 66 0
+  it('cutter: feeds the space below (text default 8 mm = 64 dots), then cuts', () => {
+    expect(text.endsWith('<1b>J@<1d>VB<0>')).toBe(true); // ESC J 64, GS V 66 0
+    // Picture mode keeps its own number (default 30 mm) – setting text's never changes it.
+    expect(bottomMmOf({ paper: 80, feedLines: 0, mode: 'image', bottomMm: 8 })).toBe(30);
+    expect(bottomMmOf({ paper: 80, feedLines: 0, mode: 'image', bottomMmPic: 22, bottomMm: 8 })).toBe(22);
+    expect(bottomMmOf({ paper: 80, feedLines: 0, mode: 'text', bottomMmPic: 22 })).toBe(8);
     const t = show(encodeSlip(testSlip('Shop', 80), { paper: 80, feedLines: 0, cut: 'cutter', bottomMm: 6 }));
     expect(t.endsWith('<1b>J0<1d>VB<0>')).toBe(true); // 6 mm = 48 dots
     const tooSmall = show(encodeSlip(testSlip('Shop', 80), { paper: 80, feedLines: 0, cut: 'cutter', bottomMm: 0 }));

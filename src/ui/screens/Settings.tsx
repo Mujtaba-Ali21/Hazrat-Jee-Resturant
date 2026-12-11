@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { DEVELOPER_ABOUT } from '../../config/developer';
-import { useSampleSlips } from '../components/PrintPreview';
+import { useSampleSlips } from '../components/sampleSlips';
 import type { PayMethod, SlipMode } from '../../core/types';
 import { useApp } from '../../state/app';
 import type { SyncInfo } from '../../sync/sync';

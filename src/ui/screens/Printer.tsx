@@ -11,14 +11,13 @@ import { isAndroid, isIOS, isNative } from '../../platform/device';
 import { askBluetoothOn, bleDisconnect, bluetoothState, openBluetoothSettings, scanForPrinters, whenBluetoothOn, type BtState, type FoundDevice } from '../../printing/ble';
 import { PosPrinter, type PairedDevice, type UsbPrinter } from '../../printing/nativePlugin';
 import { kindsAvailable, printSlips } from '../../printing/printer';
-import { MIN_BOTTOM_MM, bottomMmOf, topMmOf } from '../../printing/encode';
+import { MAX_BOTTOM_MM, MIN_BOTTOM_MM, bottomMmOf, topMmOf } from '../../printing/encode';
 import { useApp } from '../../state/app';
 import { Field, Page, Row, Section, Seg } from '../components/bits';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../icons-data';
 import { Sheet } from '../components/Sheet';
 import { SlipView } from '../components/SlipView';
-import { PrintPreview, useSampleSlips } from '../components/PrintPreview';
 
 const KINDS: Record<PrinterKind, { title: string; hint: string; icon: IconName }> = {
   ble: {
@@ -59,7 +58,6 @@ export function PrinterScreen() {
   const [askCut, setAskCut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
-  const sample = useSampleSlips();
   const [host, setHost] = useState(cfg.host ?? '');
   const [port, setPort] = useState(String(cfg.port ?? 9100));
 
@@ -344,12 +342,12 @@ export function PrinterScreen() {
           />
           {cfg.cut === 'cutter' ? (
             <Stepper
-              title="Space below (mm)"
-              hint={`Paper fed after the last line, before the cut. Less saves paper – but if the cut goes through the last line, add 1–2. Speed-X: 8–10.`}
+              title={cfg.mode === 'image' ? 'Space below (mm) – picture' : 'Space below (mm) – text'}
+              hint={`Paper fed after the last line, before the cut. Picture and text each keep their own number (Speed-X: picture 30, text 8). If the cut touches the last line, add a little.`}
               value={bottomMmOf(cfg)}
               min={MIN_BOTTOM_MM}
-              max={30}
-              onChange={(bottomMm) => update({ bottomMm })}
+              max={MAX_BOTTOM_MM}
+              onChange={(mm) => update(cfg.mode === 'image' ? { bottomMmPic: mm } : { bottomMm: mm })}
             />
           ) : (
             <Stepper
@@ -399,11 +397,6 @@ export function PrinterScreen() {
               />
             </div>
           )}
-        </Section>
-      )}
-      {cfg.kind !== 'none' && cfg.kind !== 'system' && (
-        <Section title="How it will print" hint="Changes as you change the settings above. Picture mode and the spacing are exact; in text mode the letters are the printer's own.">
-          <PrintPreview cfg={cfg} slips={sample.slice(0, 2)} />
         </Section>
       )}
 

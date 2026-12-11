@@ -511,8 +511,10 @@ export interface PrinterConfig {
   topLines?: number;
   /** Space above the first line of each slip, mm. Default 0. */
   topMm?: number;
-  /** Printers with a cutter: space under the last line before the cut, mm. Default 10. */
+  /** Printers with a cutter: space under the last line before the cut, mm – text mode. Default 8. */
   bottomMm?: number;
+  /** The same for picture mode. Default 30 (the Speed-X needs much more after a picture). */
+  bottomMmPic?: number;
   /** Settings version: 2 = after the ESC/POS rewrite (old "after" lines were reset once for cutter printers). */
   v?: number;
   /** Bluetooth LE speed: 'normal' or 'slow' (slow fixes garbled prints on some cheap printers). */

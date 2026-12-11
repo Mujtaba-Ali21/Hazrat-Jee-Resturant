@@ -96,17 +96,22 @@ export function wrapText(text: string, cols: number, indent = 0): string[] {
 /** Logo pictures, ready to print: black-and-white canvases keyed by their src (see printer.ts). */
 export type LogoCanvases = Record<string, HTMLCanvasElement>;
 
-export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Partial<Pick<PrinterConfig, 'cut' | 'topLines' | 'topMm' | 'bottomMm'>>;
+export type SlipPrintConfig = Pick<PrinterConfig, 'paper' | 'feedLines'> & Partial<Pick<PrinterConfig, 'cut' | 'topLines' | 'topMm' | 'bottomMm' | 'bottomMmPic' | 'mode'>>;
 
 /** Space above the first line, in mm (the old setting was in lines of about 4 mm). */
 export function topMmOf(cfg: SlipPrintConfig): number {
   return Math.max(0, cfg.topMm ?? (cfg.topLines ?? 0) * 4);
 }
 
-/** Space under the last line before the cut, in mm (printers with a cutter). */
+/**
+ * Space under the last line before the cut, in mm (printers with a cutter). Each mode has its
+ * own number: the Speed-X needs far more after a picture slip (30) than after text (8).
+ */
 export function bottomMmOf(cfg: SlipPrintConfig): number {
-  return Math.min(30, Math.max(MIN_BOTTOM_MM, cfg.bottomMm ?? 10));
+  if (cfg.mode === 'image') return Math.min(MAX_BOTTOM_MM, Math.max(MIN_BOTTOM_MM, cfg.bottomMmPic ?? 30));
+  return Math.min(MAX_BOTTOM_MM, Math.max(MIN_BOTTOM_MM, cfg.bottomMm ?? 8));
 }
+export const MAX_BOTTOM_MM = 40;
 /** Below this the Speed-X cut through the last line. */
 export const MIN_BOTTOM_MM = 4;
 
@@ -217,7 +222,8 @@ function finish(p: EscPos, cfg: SlipPrintConfig, extraDots = 0) {
  * Picture mode: the slip arrives as a canvas (drawn by raster.ts) and is
  * sent as black-and-white dots; blank stretches are fed, not sent.
  */
-export function encodeCanvas(canvas: HTMLCanvasElement, cfg: SlipPrintConfig): Uint8Array {
+export function encodeCanvas(canvas: HTMLCanvasElement, cfgIn: SlipPrintConfig): Uint8Array {
+  const cfg: SlipPrintConfig = { ...cfgIn, mode: 'image' };
   const p = new EscPos().init();
   const top = topMmOf(cfg);
   if (top) p.feedDots(top * 8);

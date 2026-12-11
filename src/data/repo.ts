@@ -110,7 +110,9 @@ export const DEFAULT_PRINTER: PrinterConfig = {
   topLines: 0,
   bleSpeed: 'normal',
   mode: 'image',
-  v: 2,
+  bottomMm: 8,
+  bottomMmPic: 30,
+  v: 3,
 };
 
 export async function getPrinter(): Promise<PrinterConfig> {
@@ -121,6 +123,12 @@ export async function getPrinter(): Promise<PrinterConfig> {
     // "extra lines" (often turned up to stop the last line being cut) would only waste paper.
     if (cfg.cut === 'cutter') cfg.feedLines = 0;
     cfg.v = 2;
+  }
+  if ((cfg.v ?? 1) < 3) {
+    // Space below now has a number per mode: start both at what works on the Speed-X.
+    cfg.bottomMm = 8;
+    cfg.bottomMmPic = 30;
+    cfg.v = 3;
   }
   return cfg;
 }
