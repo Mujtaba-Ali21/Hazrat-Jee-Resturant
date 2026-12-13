@@ -112,7 +112,7 @@ export async function resetShared(day: string, ms = 5000): Promise<boolean> {
       fs.runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const d = (snap.exists() ? snap.data() : {}) as Partial<TokDoc>;
-        tx.set(ref, { id: docId(day), updatedAt: Math.max(Date.now(), (d.updatedAt ?? 0) + 1), t: {}, o: 0 });
+        tx.set(ref, { id: docId(day), updatedAt: Math.max(Date.now(), (d.updatedAt ?? 0) + 1), t: {}, o: 0, _srv: fs.serverTimestamp() });
       }),
       ms,
     );
