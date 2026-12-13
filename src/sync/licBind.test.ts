@@ -26,6 +26,12 @@ describe('one licence = one shop', () => {
     expect(guarded(L, demo, { id: 'HJ-01', state: 'pending', since: Date.now() - 2 * DAY }, false).kind).toBe('active');
     expect(guarded(L, demo, { id: 'HJ-01', state: 'pending', since: Date.now() - (UNCONFIRMED_DAYS + 1) * DAY }, false).kind).toBe('unconfirmed');
   });
+  it('Vyranium can let a shop work without internet for good (ofl=0)', () => {
+    const off = { ...L, features: { ofl: 0 } } as unknown as LicenceStatus;
+    expect(guarded(off, demo, { id: 'HJ-01', state: 'pending', since: Date.now() - 400 * DAY }, false).kind).toBe('active');
+    const ten = { ...L, features: { ofl: 10 } } as unknown as LicenceStatus;
+    expect(guarded(ten, demo, { id: 'HJ-01', state: 'pending', since: Date.now() - 8 * DAY }, false).kind).toBe('active');
+  });
   it('rules not published yet: nothing is blocked', () => {
     expect(guarded(L, demo, { id: 'HJ-01', state: 'unchecked', since: 0 }, false).kind).toBe('active');
   });

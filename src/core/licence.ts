@@ -47,6 +47,8 @@ export interface Features {
   dev?: number;
   /** Online sync / backup allowed. */
   sync?: 0 | 1;
+  /** Days a new licence works before it must be confirmed online once (0 = never needs internet). */
+  ofl?: number;
 }
 
 /** What Vyranium decides about printed bills. Missing fields = the app's defaults. */
@@ -144,7 +146,7 @@ const DAY = 86_400_000;
 /** Phones resync their clocks by a few minutes; more than this backwards counts as tampering. */
 export const CLOCK_SLACK = 2 * 3_600_000;
 export const CODE_PREFIX = 'VYR1';
-export const ALL_FEATURES: Required<Features> = { inv: 1, ins: 2, exp: 1, del: 1, dev: 0, sync: 1 };
+export const ALL_FEATURES: Required<Features> = { inv: 1, ins: 2, exp: 1, del: 1, dev: 0, sync: 1, ofl: 7 };
 
 /* ───────────────────────────── Reading codes ───────────────────────────── */
 

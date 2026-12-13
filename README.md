@@ -5,7 +5,7 @@ One React codebase: the website (installs like an app on a laptop), Android (pho
 
 Software by **Vyranium** – Mujtaba · +92 315 3380250 · contact@vyranium.com · https://vyranium.com
 
-App id: `com.vyranium.hazratjee` (was `com.mjttech.hazratjee` – a new install, the old app's data does not move over).
+App id: `vyr.pos.hazratjee` (Vyranium naming: vyr.<kind>.<name> – POS apps vyr.pos.*, later websites vyr.web.*). Before: `com.vyranium.hazratjee`, `com.mjttech.hazratjee` – each change is a new install; the shop data comes back by linking with the shop code.
 
 ## What's in it
 - **Order:** takeaway / dine-in (tables) / delivery · sizes, spice, leave-outs · deals and platters show what's inside (and the kitchen slip prints it) · discounts · Cash / JazzCash / Easypaisa / Card / **Udhar** · search the menu.

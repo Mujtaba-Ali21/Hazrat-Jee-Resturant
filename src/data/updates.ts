@@ -39,7 +39,7 @@ export const UPDATE_URL = (import.meta.env.VITE_UPDATE_URL as string | undefined
 
 /** What a signed update notice says. */
 export interface UpdateNotice extends LicencePayload {
-  /** Native app id it is for (com.vyranium.hazratjee). */
+  /** Native app id it is for (vyr.pos.hazratjee). */
   app: string;
   /** Version of the web code, e.g. "2.0.3". */
   v: string;

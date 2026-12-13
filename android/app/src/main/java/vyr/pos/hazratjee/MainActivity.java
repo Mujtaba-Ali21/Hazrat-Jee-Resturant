@@ -1,4 +1,4 @@
-package com.vyranium.hazratjee;
+package vyr.pos.hazratjee;
 
 import com.getcapacitor.BridgeActivity;
 

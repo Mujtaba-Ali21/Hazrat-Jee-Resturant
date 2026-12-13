@@ -8,7 +8,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.vyranium.hazratjee',
+  appId: 'vyr.pos.hazratjee',
   appName: 'Hazrat Jee',
   webDir: 'dist',
   android: {

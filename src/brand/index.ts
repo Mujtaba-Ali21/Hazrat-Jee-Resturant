@@ -17,7 +17,7 @@ export const BRAND = {
   nameEn: 'Hazrat Jee',
   nameUr: 'حضرت جی',
   /** Native app id (must match capacitor.config.ts). Update bundles are made for this id only. */
-  appId: 'com.vyranium.hazratjee',
+  appId: 'vyr.pos.hazratjee',
   /** Name of the database on the device (never change after shops start using the app). */
   db: 'hazratjeepos',
   /** Licence codes for this app have ids starting with this (HJ-01, HJ-DEMO…). */

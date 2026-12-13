@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen: the Hazrat Jee logo in the middle of black, never stretched (any screen shape). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/black" />
+    <item>
+        <bitmap android:src="@drawable/splash_logo" android:gravity="center" android:filter="true" />
+    </item>
+</layer-list>

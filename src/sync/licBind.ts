@@ -10,7 +10,8 @@
  *     up a second, unlinked shop with it – the app sees "this licence belongs to another
  *     shop" and falls back to the demo (15 orders a day, DEMO on every slip);
  *   • a device that never comes online can't be checked: it works for 7 days after the
- *     code was entered, then asks to connect once.
+ *     code was entered, then asks to connect once. Vyranium decides this per licence
+ *     (feature ofl: days, 0 = the shop may work without internet for good).
  *
  * Plus the device limit Vyranium sets per licence (feature dev=3): the shop's first 3
  * devices work, a 4th shows the demo.
@@ -39,7 +40,7 @@ export interface Binding {
 }
 
 const META = 'licBind';
-/** Days a licence works on a device that has never been confirmed online. */
+/** Days a licence works on a device that has never been confirmed online (default of feature ofl). */
 export const UNCONFIRMED_DAYS = 7;
 const DAY = 86_400_000;
 
@@ -120,6 +121,7 @@ export function guarded(L: LicenceStatus, demo: LicenceStatus, b: Binding | unde
   if (L.demo || L.kind === 'revoked' || L.kind === 'clock') return L;
   if (b && b.id === L.id && b.state === 'elsewhere') return { ...demo, kind: 'elsewhere', name: L.name, id: L.id };
   if (overLimit) return { ...demo, kind: 'devices', name: L.name, id: L.id };
-  if (b && b.id === L.id && b.state === 'pending' && Date.now() - b.since > UNCONFIRMED_DAYS * DAY) return { ...demo, kind: 'unconfirmed', name: L.name, id: L.id };
+  const days = L.features?.ofl ?? UNCONFIRMED_DAYS;
+  if (days > 0 && b && b.id === L.id && b.state === 'pending' && Date.now() - b.since > days * DAY) return { ...demo, kind: 'unconfirmed', name: L.name, id: L.id };
   return L;
 }
