@@ -30,12 +30,24 @@ function apply() {
   subs.forEach((f) => f());
 }
 
+let later: ReturnType<typeof setTimeout> | undefined;
+
 function update() {
   const w = innerWidth;
   const h = innerHeight;
   const turned = Math.abs(w - stable.w) > 60;
-  // Only a turn, a bigger window, or a resize while nobody is typing changes the stable size.
-  if (!stable.w || turned || h > stable.h || !typing()) stable = { w, h };
+  clearTimeout(later);
+  if (!stable.w || turned || h >= stable.h) stable = { w, h };
+  else if (!typing()) {
+    // Same width, shorter: almost always the keyboard. Only if nobody is typing a moment
+    // later is it a real smaller window (a browser window made shorter).
+    later = setTimeout(() => {
+      if (!typing() && innerHeight < stable.h && Math.abs(innerWidth - stable.w) <= 60) {
+        stable = { w: innerWidth, h: innerHeight };
+        apply();
+      }
+    }, 900);
+  }
   apply();
 }
 
