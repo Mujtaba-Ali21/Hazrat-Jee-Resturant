@@ -46,15 +46,19 @@ export function balances(parties: Party[], ledger: LedgerEntry[]): KhataRow[] {
     .sort((a, b) => b.balance - a.balance || b.lastAt - a.lastAt);
 }
 
-/** Totals for a period (Sales screen): udhar given, udhar received back. */
-export function udharInPeriod(ledger: LedgerEntry[], parties: Party[], from: string, to: string): { given: number; received: number; supplierUdhar: number; supplierPaid: number } {
+/** Totals for a period (Sales screen): udhar given, udhar received back (and how much of it in cash). */
+export function udharInPeriod(ledger: LedgerEntry[], parties: Party[], from: string, to: string): { given: number; received: number; receivedCash: number; supplierUdhar: number; supplierPaid: number } {
   const kind = new Map(parties.map((p) => [p.id, p.kind]));
-  const out = { given: 0, received: 0, supplierUdhar: 0, supplierPaid: 0 };
+  const out = { given: 0, received: 0, receivedCash: 0, supplierUdhar: 0, supplierPaid: 0 };
   for (const e of ledger) {
     if (e.deleted || e.day < from || e.day > to) continue;
     const sup = kind.get(e.partyId) === 'supplier';
     if (e.type === 'udhar') sup ? (out.supplierUdhar += e.amount) : (out.given += e.amount);
-    else sup ? (out.supplierPaid += e.amount) : (out.received += e.amount);
+    else if (sup) out.supplierPaid += e.amount;
+    else {
+      out.received += e.amount;
+      if ((e.pay ?? 'cash') === 'cash') out.receivedCash += e.amount;
+    }
   }
   return out;
 }

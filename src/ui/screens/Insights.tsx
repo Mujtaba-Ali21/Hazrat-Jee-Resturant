@@ -131,8 +131,9 @@ export function SalesScreen() {
   // Where the money is: by payment method.
   const cashIn = k.byPay.cash ?? 0;
   const udharNow = done.filter((o) => o.pay === 'udhar').reduce((s, o) => s + o.total - (o.paidNow ?? 0), 0);
-  const udharPaidNow = done.filter((o) => o.pay === 'udhar').reduce((s, o) => s + (o.paidNow ?? 0), 0);
-  const drawer = cashIn + udharPaidNow + ud.received - cashExp;
+  // Cash only: byPay.cash already holds the part of an udhar order paid in cash at the counter
+  // (paid online it is in byPay.online), and udhar paid back counts only when it came in cash.
+  const drawer = cashIn + ud.receivedCash - cashExp;
 
   return (
     <div className="screen list-screen insights">
@@ -194,7 +195,7 @@ export function SalesScreen() {
           <div className="s-tile">
             <span className="l"><Icon name="money" size={14} /> {t('Cash in the drawer', 'دراز میں کیش')}</span>
             <span className="v num">{rs(drawer)}</span>
-            <span className="s">{t('cash sales + udhar paid back − cash expenses', 'کیش سیل + واپس آیا ادھار − کیش خرچ')}</span>
+            <span className="s">{t('cash sales + udhar paid back in cash − cash expenses', 'کیش سیل + کیش میں واپس آیا ادھار − کیش خرچ')}</span>
           </div>
           <div className={`s-tile ${udharNow - ud.received > 0 ? 'warn' : ''}`}>
             <span className="l"><Icon name="notebook" size={14} /> {t('Given on udhar', 'ادھار دیا')}</span>

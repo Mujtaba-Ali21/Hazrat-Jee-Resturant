@@ -237,13 +237,19 @@ textarea.input.area { height: auto; padding: 10px 13px; line-height: 1.4; resize
 .chips::-webkit-scrollbar { display: none; }
 .chips.inline { padding: 2px 0 12px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
 .chip {
-  flex: none; height: 42px; border-radius: 21px; padding: 0 15px; display: flex; align-items: center; gap: 7px;
+  flex: none; min-height: 42px; border-radius: 999px; padding: 4px 15px; display: flex; align-items: center; gap: 7px;
   background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-weight: 650; font-size: 14.5px; white-space: nowrap;
 }
 .chip .ur { font-size: 13.5px; line-height: 24px; margin-top: 2px; }
 .chip.on { background: var(--chip-on); color: var(--chip-on-ink); box-shadow: none; }
 .chip.on .ur { color: var(--chip-on-ink); opacity: 0.85; }
-.chip.sm { height: 36px; font-size: 13.5px; padding: 0 12px; }
+.chip.sm { min-height: 36px; font-size: 13.5px; padding: 4px 15px; }
+/* English with Urdu under it (both languages): the chip grows to fit both lines, never clips them. */
+.chip > .bi { align-items: center; }
+/* Two lines (English + Urdu) make the chip taller: a full pill looks like a blob, so a softer corner. */
+[data-lang='both'] .chip { border-radius: 14px; }
+.chip > .bi > .ur { font-size: 13px; line-height: 21px; margin: 0; }
+.chip.on > .bi > .ur { color: var(--chip-on-ink); opacity: 0.85; }
 
 .menu-scroll.with-bar { padding-bottom: 100px; }
 .menu-sec + .menu-sec { margin-top: 6px; }
@@ -620,8 +626,9 @@ svg.food { width: 100%; height: 100%; display: block; }
 .codechip.big { min-width: 44px; height: 44px; border-radius: 12px; font-size: 18px; }
 
 /* Menu manager */
-.addbtn { height: 42px; border-radius: 21px; background: var(--print); color: var(--print-ink); display: flex; align-items: center; gap: 6px; padding: 0 15px 0 12px; font-weight: 800; font-size: 14.5px; }
-.addbtn .ur { color: inherit; font-size: 12px; line-height: 20px; }
+.addbtn { height: 42px; border-radius: 21px; background: var(--print); color: var(--print-ink); display: flex; align-items: center; gap: 6px; padding: 0 17px 0 12px; font-weight: 800; font-size: 14.5px; }
+.addbtn { white-space: nowrap; }
+.addbtn .ur { color: inherit; font-size: 13.5px; line-height: 22px; margin: 0 1px 0 2px; }
 .addbtn.sm { height: 36px; font-size: 13.5px; padding: 0 12px 0 10px; }
 .menu-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .menu-tools button { background: var(--card); border-radius: 16px; padding: 11px 10px; display: flex; flex-direction: column; gap: 6px; color: var(--ink); }

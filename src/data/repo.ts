@@ -112,7 +112,7 @@ export const DEFAULT_PRINTER: PrinterConfig = {
   mode: 'image',
   bottomMm: 8,
   bottomMmPic: 30,
-  v: 3,
+  v: 5,
 };
 
 export async function getPrinter(): Promise<PrinterConfig> {
@@ -129,6 +129,12 @@ export async function getPrinter(): Promise<PrinterConfig> {
     cfg.bottomMm = 8;
     cfg.bottomMmPic = 30;
     cfg.v = 3;
+  }
+  if ((cfg.v ?? 1) < 5) {
+    // A test build (settings v4) set picture's space below to 8 mm: the Speed-X then cut into
+    // the last line. Back to 30.
+    if (cfg.v === 4) cfg.bottomMmPic = 30;
+    cfg.v = 5;
   }
   return cfg;
 }

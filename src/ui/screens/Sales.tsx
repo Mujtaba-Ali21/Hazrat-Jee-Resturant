@@ -9,7 +9,7 @@ import { addDays, businessDay, daysBetween, hourLabel, longDate, monthStart, par
 import type { Order } from '../../core/types';
 import { ordersBetween } from '../../data/repo';
 import { useApp } from '../../state/app';
-import { Ur } from '../components/bits';
+import { L, Ur } from '../components/bits';
 import { FoodImage } from '../components/Food';
 import { Icon } from '../components/Icon';
 import { PAY_LABEL } from './Order';
@@ -106,7 +106,7 @@ export function SalesScreen() {
             ] as [Period, string, string][]
           ).map(([p, en, ur]) => (
             <button key={p} className={`chip sm ${period === p ? 'on' : ''}`} onClick={() => setPeriod(p)}>
-              {en} <Ur>{ur}</Ur>
+              <L en={en} ur={ur} />
             </button>
           ))}
         </div>

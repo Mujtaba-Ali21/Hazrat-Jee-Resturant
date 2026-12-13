@@ -45,7 +45,10 @@ describe('udhar', () => {
     expect(rows[0].party.id).toBe('s'); // biggest first
   });
   it('period totals and WhatsApp numbers', () => {
-    expect(udharInPeriod(ledger, parties, '2026-12-01', '2026-12-04')).toEqual({ given: 800, received: 0, supplierUdhar: 9000, supplierPaid: 0 });
+    expect(udharInPeriod(ledger, parties, '2026-12-01', '2026-12-04')).toEqual({ given: 800, received: 0, receivedCash: 0, supplierUdhar: 9000, supplierPaid: 0 });
+    // Paid back online is not cash in the drawer.
+    const more = [...ledger, { ...e('c', 'paid', 100, '2026-12-05'), id: 'on', pay: 'online' as const }];
+    expect(udharInPeriod(more, parties, '2026-12-05', '2026-12-05')).toMatchObject({ received: 700, receivedCash: 600 });
     expect(waNumber('0300-1234567')).toBe('923001234567');
   });
   it('the bill says what is on udhar', () => {
