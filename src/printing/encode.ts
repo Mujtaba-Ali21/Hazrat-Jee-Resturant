@@ -10,7 +10,7 @@
  *             font. Very little data, so it is the fastest, especially on
  *             Bluetooth. Logo and lines are small pictures.
  *   picture – the whole slip is drawn here (raster.ts) with the app's font
- *             and sent as dots. Looks exactly like the preview; more data.
+ *             and sent as dots. Cleaner letters; more data.
  */
 import type { Slip, SlipLine } from '../core/slips';
 import type { PrinterConfig } from '../core/types';

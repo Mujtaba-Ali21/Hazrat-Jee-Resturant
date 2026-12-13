@@ -77,6 +77,25 @@ export function PrinterScreen() {
     if (cfg.kind === 'usb') loadUsb();
   }, [cfg.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Coming back from Android's Bluetooth settings (after pairing a printer there): read the
+  // paired list again by itself – no "Nothing paired yet" until someone finds Refresh.
+  useEffect(() => {
+    if (cfg.kind !== 'classic' && cfg.kind !== 'usb') return;
+    const again = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (cfg.kind === 'classic') void loadPaired();
+      else void loadUsb();
+    };
+    document.addEventListener('visibilitychange', again);
+    document.addEventListener('resume', again); // Capacitor: the app came back to the front
+    window.addEventListener('focus', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      document.removeEventListener('resume', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [cfg.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function loadPaired() {
     try {
       const r = await PosPrinter.listPaired();
@@ -293,6 +312,28 @@ export function PrinterScreen() {
               ]}
             />
           </div>
+          {bytes && (
+          <div className="srow col">
+            <div className="srow-text">
+              <div className="srow-title">
+                <b>Print as</b>
+              </div>
+              <div className="srow-hint">
+                {cfg.mode === 'image'
+                  ? 'Picture: the app’s own clean letters. A moment slower than text on Bluetooth.'
+                  : 'Text: the printer’s own letters. Fastest. The logo still prints as a picture.'}
+              </div>
+            </div>
+            <Seg
+              value={cfg.mode}
+              onChange={(mode) => update({ mode })}
+              options={[
+                { value: 'image', label: 'Picture (best look)' },
+                { value: 'text', label: 'Text (fastest)' },
+              ]}
+            />
+          </div>
+          )}
           <div className="pad">
             <button className="bigbtn" disabled={!ready || busy} onClick={test}>
               <Icon name="printer" size={24} fill />
@@ -359,26 +400,6 @@ export function PrinterScreen() {
               onChange={(feedLines) => update({ feedLines })}
             />
           )}
-          <div className="srow col">
-            <div className="srow-text">
-              <div className="srow-title">
-                <b>Print as</b>
-              </div>
-              <div className="srow-hint">
-                {cfg.mode === 'image'
-                  ? 'Picture: the app’s clean font, exactly like the preview. A little slower on Bluetooth.'
-                  : 'Text: the printer’s own letters. Fastest. Logo and lines still print as pictures.'}
-              </div>
-            </div>
-            <Seg
-              value={cfg.mode}
-              onChange={(mode) => update({ mode })}
-              options={[
-                { value: 'image', label: 'Picture (best look)' },
-                { value: 'text', label: 'Text (fastest)' },
-              ]}
-            />
-          </div>
           {(cfg.kind === 'ble' || cfg.kind === 'classic') && (
             <div className="srow col">
               <div className="srow-text">
