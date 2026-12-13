@@ -48,18 +48,30 @@ export function App() {
     // Android: the strips around the app (status bar, camera hole) take the app's colours, not dark grey.
     // Phone turned sideways: no status bar (more room for the menu), and the strip beside the camera
     // hole has the same colour as the tab rail next to it (both the app background), so it doesn't look like a gap.
-    const sideways = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+    // "Sideways phone" comes from the SCREEN, never from the page size: the keyboard shrinks the
+    // page, and deciding by page size hid and showed the status bar in a loop while typing
+    // (each change resized the page again) – the app flickered and jumped.
+    const sidewaysPhone = () => Math.min(screen.width, screen.height) <= 520 && screen.width > screen.height;
+    let last: boolean | null = null;
     const paint = () => {
       const css = getComputedStyle(document.documentElement);
       const color = css.getPropertyValue('--bg').trim();
       if (/^#[0-9a-f]{6}$/i.test(color)) void PosPrinter.setWindowColor({ color }).catch(() => {});
+      const now = sidewaysPhone();
+      if (now === last) return;
+      last = now;
       setTimeout(() => void PosPrinter.refreshInsets().catch(() => {}), 300);
-      void (sideways.matches ? SystemBars.hide({ bar: SystemBarType.StatusBar }) : SystemBars.show({ bar: SystemBarType.StatusBar })).catch(() => {});
+      void (now ? SystemBars.hide({ bar: SystemBarType.StatusBar }) : SystemBars.show({ bar: SystemBarType.StatusBar })).catch(() => {});
     };
     paint();
     void PosPrinter.refreshInsets().catch(() => {});
-    sideways.addEventListener('change', paint);
-    return () => sideways.removeEventListener('change', paint);
+    const turned = () => setTimeout(paint, 250);
+    window.addEventListener('orientationchange', turned);
+    screen.orientation?.addEventListener?.('change', turned);
+    return () => {
+      window.removeEventListener('orientationchange', turned);
+      screen.orientation?.removeEventListener?.('change', turned);
+    };
   }, [theme]);
 
   // Android back button: close the top sheet/page, then go to the Order tab, then leave the app.
