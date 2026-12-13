@@ -1,6 +1,6 @@
 {
   "name": "hazrat-jee-pos",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "private": true,
   "description": "Orders, kitchen tokens, stock, udhar, profit and bills for Hazrat Jee. One React codebase for the website, Android and iPhone. By Vyranium.",
   "type": "module",
