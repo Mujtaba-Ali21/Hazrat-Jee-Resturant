@@ -27,7 +27,10 @@ import { DATED, openStore } from '../data/store';
 import { connectFirebase, firebaseConfigured } from './firebase';
 import { isNative } from '../platform/device';
 
-const COLLECTIONS: Collection[] = ['settings', 'counters', 'categories', 'optionGroups', 'items', 'stock', 'control', 'parties', 'orders', 'moves', 'expenses', 'logs', 'ledger', 'devices'];
+// Most important first: the licence, then what the counter needs to take orders (settings, menu,
+// devices for token numbers); sales history last. A device that was just linked can work in seconds.
+const COLLECTIONS: Collection[] = ['control', 'settings', 'counters', 'categories', 'optionGroups', 'items', 'devices', 'parties', 'stock', 'orders', 'ledger', 'moves', 'expenses', 'logs'];
+const EARLY: Collection[] = ['control', 'settings', 'counters', 'categories', 'optionGroups', 'items', 'devices'];
 const PUSH_BATCH = 400; // Firestore allows 500 writes per batch
 const PULL_PAGE = 300;
 const EVERY_MS = 3 * 60_000; // check every 3 minutes while the app is open
@@ -118,12 +121,13 @@ class SyncEngine {
   }
 
   /** Switch on with an existing shop code (a second phone, or the website). */
-  async join(input: string): Promise<string> {
+  /** `onLinked` runs as soon as the code is checked and saved – the download then carries on. */
+  async join(input: string, onLinked?: () => void): Promise<string> {
     const code = normaliseShopCode(input);
     if (code.length !== 19) throw new Error('A shop code has 16 letters and numbers, like PK7Q-M3XD-9TWA-HF2C.');
     const { db, fs } = await connectFirebase();
     // Check the code is real before switching over.
-    const probe = await withTimeout(fs.getDocs(fs.query(fs.collection(db, 'shops', code, 'settings'), fs.limit(1))), 30_000).catch((e) => {
+    const probe = await withTimeout(fs.getDocs(fs.query(fs.collection(db, 'shops', code, 'settings'), fs.limit(1))), 15_000).catch((e) => {
       throw new Error(friendly(e));
     });
     if (probe.empty) throw new Error('No shop found with this code. Check the letters and try again.');
@@ -134,6 +138,7 @@ class SyncEngine {
     await local.markAllDirty();
     await this.save({ enabled: true, shopCode: code });
     await this.resetCursors(code);
+    onLinked?.();
     await this.syncNow(); // also downloads the list of devices…
     if (this.info.status === 'ok') {
       await claimFreeBlock(); // …so this one can take the next free token numbers (501, 1001 …)
@@ -254,8 +259,11 @@ class SyncEngine {
         last = snap.docs[snap.docs.length - 1];
       }
       if (newest > this.serverTime) this.serverTime = newest;
+      // Licence and menu: use them right away, before the long sales history comes in.
+      if (EARLY.includes(col) && changed.includes(col)) this.onPulled([col]);
     }
-    if (changed.length) this.onPulled(changed);
+    const rest = changed.filter((c) => !EARLY.includes(c));
+    if (rest.length) this.onPulled(rest);
 
     /* ── 2. Upload ── */
     for (;;) {

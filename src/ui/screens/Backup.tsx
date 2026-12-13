@@ -336,21 +336,38 @@ export function JoinSheet({ open, onClose, code, setCode, onJoined }: { open: bo
         onClick={async () => {
           setBusy(true);
           setErr(null);
+          // The code is checked first (a wrong code shows here). Then the sheet closes – after
+          // 5 seconds at most – and the licence, menu and sales keep coming in the background
+          // (licence first). Nobody waits at the counter for the sales history.
+          let closed = false;
+          const close = () => {
+            if (closed) return;
+            closed = true;
+            setBusy(false);
+            onClose();
+            onJoined?.();
+          };
           try {
-            await sync.join(code);
+            const done = sync.join(code, () => {
+              say('Linked – getting the shop’s licence and menu…');
+              setTimeout(close, 5000);
+            });
+            await done;
             await reloadMenu();
             await refreshNext();
             // The shop's licence comes with it (the "control" record): use it now, not at the next check.
             await useApp.getState().refreshLicence(false, true);
             const lic = useApp.getState().licence;
-            if (sync.info.status !== 'ok') say('Linked to the shop. Its menu and sales are still downloading – this carries on by itself.');
-            else say(lic.demo ? 'Linked! The shop’s menu and sales are here now.' : `Linked! Menu, sales and the licence (${lic.id}) are here now.`);
-            onClose();
-            onJoined?.();
+            if (sync.info.status !== 'ok') say('Linked. The rest of the sales history is still downloading – this carries on by itself.');
+            else say(lic.demo ? 'Linked! The shop’s menu and sales are here now.' : `Linked! Licence ${lic.id}, menu and sales are here now.`);
+            close();
           } catch (e) {
-            setErr(String((e as Error)?.message ?? e));
+            if (closed) say(String((e as Error)?.message ?? e), 'error');
+            else {
+              setErr(String((e as Error)?.message ?? e));
+              setBusy(false);
+            }
           }
-          setBusy(false);
         }}
       >
         {busy ? 'Linking…' : 'Link'}

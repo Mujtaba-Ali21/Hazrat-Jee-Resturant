@@ -222,12 +222,16 @@ function finish(p: EscPos, cfg: SlipPrintConfig, extraDots = 0) {
  * Picture mode: the slip arrives as a canvas (drawn by raster.ts) and is
  * sent as black-and-white dots; blank stretches are fed, not sent.
  */
-export function encodeCanvas(canvas: HTMLCanvasElement, cfgIn: SlipPrintConfig): Uint8Array {
+export function encodeCanvas(canvas: HTMLCanvasElement, cfg: SlipPrintConfig): Uint8Array {
+  return encodeBits(canvasBits(canvas, 150), cfg);
+}
+
+/** Picture mode from dots already made (see printer.ts: drawn once, used for screen and paper). */
+export function encodeBits({ bits, widthBytes, height }: { bits: Uint8Array; widthBytes: number; height: number }, cfgIn: SlipPrintConfig): Uint8Array {
   const cfg: SlipPrintConfig = { ...cfgIn, mode: 'image' };
   const p = new EscPos().init();
   const top = topMmOf(cfg);
   if (top) p.feedDots(top * 8);
-  const { bits, widthBytes, height } = canvasBits(canvas, 150);
   writePicture(p, bits, widthBytes, height, 240, true);
   // A picture stops right under its last dots, while text mode's last line feed already moves
   // the paper on. On the Speed-X a picture slip ended right at the cut with the same setting that

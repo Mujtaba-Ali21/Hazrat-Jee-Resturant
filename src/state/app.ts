@@ -26,8 +26,21 @@ import { buzz, isNative } from '../platform/device';
 import * as lic from '../data/licence';
 import * as repo from '../data/repo';
 import * as updates from '../data/updates';
-import { printSlips, type PrintProgress } from '../printing/printer';
+import { printSlips, warmUpPrinting, type PrintProgress } from '../printing/printer';
 import { isSharedShop, peekShared, takeShared } from '../sync/tokens';
+import { checkBinding, guarded, lastBinding, overDeviceLimit } from '../sync/licBind';
+
+/**
+ * The licence as it may be used HERE: one licence = one shop (checked online), and no more
+ * devices than Vyranium allows. Otherwise the shop sees the demo with the reason why.
+ */
+async function protect(st: LicenceState, check: boolean): Promise<LicenceStatus> {
+  const L = lic.statusOf(st);
+  if (L.demo || !L.id) return L;
+  const demo = lic.statusOf({ ...st, code: undefined, payload: undefined, queue: undefined });
+  const b = check ? await checkBinding(L.id, L.name ?? '') : (await lastBinding()) ?? (await checkBinding(L.id, L.name ?? ''));
+  return guarded(L, demo, b, await overDeviceLimit(L.features.dev));
+}
 import { sync } from '../sync/sync';
 
 /* ───────────────────────── Navigation ───────────────────────── */
@@ -338,6 +351,8 @@ export const useApp = create<AppState>()((set, get) => ({
       const shop = get().shop;
       set({ phase: shop ? 'ready' : 'setup' });
       if (shop) await get().refreshNext();
+      // Fonts and the bill logo ready before the first order (a slow tablet saves a second or two).
+      if (shop) setTimeout(() => void warmUpPrinting(get().printer.paper, get().slipCtx().logo ?? undefined), 1500);
     } catch (e) {
       set({ phase: 'error', error: String((e as Error)?.message ?? e) });
     }
@@ -722,7 +737,7 @@ export const useApp = create<AppState>()((set, get) => ({
       const day = businessDay(Date.now(), shop.dayStartHour);
       ordersToday = (await repo.ordersBetween(day, day)).filter((o) => o.status === 'done').length;
     }
-    set({ licState: st, licence: lic.statusOf(st), ordersToday });
+    set({ licState: st, licence: await protect(st, online || control), ordersToday });
     sendHeartbeat();
   },
 
@@ -731,7 +746,7 @@ export const useApp = create<AppState>()((set, get) => ({
     const st = get().licState ?? (await lic.loadLicence());
     const r = await lic.takeCode(st, code);
     if (!r.ok) return r.error;
-    set({ licState: r.st, licence: lic.statusOf(r.st) });
+    set({ licState: r.st, licence: await protect(r.st, true) });
     void repo.log({ at: Date.now(), kind: 'licence', text: r.how === 'queued' ? `Vyranium change saved – starts ${new Date(r.payload.at ?? 0).toLocaleString()}` : `Vyranium code entered (${r.payload.id})` }, get().shop?.dayStartHour);
     sync.soon();
     void get().refreshLicence(true);
@@ -925,5 +940,6 @@ export const useCartTotal = () => useApp((s) => cartTotal(s.cart));
 if (import.meta.env.VITE_DEMO && typeof window !== 'undefined') {
   (window as unknown as { __setLang: (l: Lang) => void }).__setLang = (l) => void useApp.getState().setLang(l);
   (window as unknown as { __app: typeof useApp }).__app = useApp;
+  void import('../printing/printer').then((m) => ((window as unknown as { __slipBytes: typeof m.slipBytes }).__slipBytes = m.slipBytes));
   (window as unknown as { __setPin: (p: string) => void }).__setPin = (p) => void useApp.getState().saveShop({ pin: makePin(p) });
 }

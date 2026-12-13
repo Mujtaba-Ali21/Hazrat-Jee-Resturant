@@ -12,7 +12,7 @@ import type { Slip } from '../core/slips';
 import type { PrinterConfig } from '../core/types';
 import { bytesToBase64, isNative, platform, sleep } from '../platform/device';
 import { askBluetoothOn, bleDisconnect, bleWrite, bluetoothState } from './ble';
-import { encodeCanvas, encodeSlip } from './encode';
+import { encodeBits, encodeSlip } from './encode';
 import { canvasBits } from './escpos';
 import { PosPrinter } from './nativePlugin';
 import { drawSlip } from './raster';
@@ -46,9 +46,39 @@ export function kindsAvailable(): PrinterConfig['kind'][] {
 /** The bytes for one slip, in text or picture mode. */
 export async function slipBytes(slip: Slip, cfg: PrinterConfig): Promise<Uint8Array> {
   const s = withoutLogo(slip, cfg);
-  const logos = await logoCanvases(s, cfg.paper);
-  if (cfg.mode === 'image') return encodeCanvas(await drawSlip(s, cfg.paper, logos), cfg);
-  return encodeSlip(s, cfg, logos);
+  if (cfg.mode === 'image') return encodeBits(await slipDots(s, cfg.paper), cfg);
+  return encodeSlip(s, cfg, await logoCanvases(s, cfg.paper));
+}
+
+/**
+ * A slip drawn and turned into printer dots ONCE: printing and the slip on the screen
+ * (Done screen) share it, so a slow tablet doesn't draw every slip twice while printing.
+ */
+const dotsCache = new Map<string, Promise<SlipDots>>();
+type SlipDots = ReturnType<typeof canvasBits> & { canvas: HTMLCanvasElement };
+function slipDots(slip: Slip, paper: 58 | 80): Promise<SlipDots> {
+  const key = paper + JSON.stringify(slip.lines);
+  let hit = dotsCache.get(key);
+  if (!hit) {
+    hit = (async () => {
+      const canvas = await drawSlip(slip, paper, await logoCanvases(slip, paper));
+      return { ...canvasBits(canvas, 150), canvas };
+    })();
+    hit.catch(() => dotsCache.delete(key));
+    dotsCache.set(key, hit);
+    while (dotsCache.size > 16) dotsCache.delete(dotsCache.keys().next().value!);
+  }
+  return hit;
+}
+
+/** Draw the logo and load the fonts once at start, so the first order of the day prints as fast as the rest. */
+export async function warmUpPrinting(paper: 58 | 80, logo?: string): Promise<void> {
+  try {
+    if (logo) await logoCanvas(logo, paper);
+    await drawSlip({ lines: [{ t: 'text', text: 'Hazrat Jee 123', bold: true, size: 2 }] } as Slip, paper, {});
+  } catch {
+    /* only a head start */
+  }
 }
 
 /**
@@ -60,8 +90,11 @@ export async function slipPictureUrl(slip: Slip, paper: 58 | 80): Promise<string
   const key = paper + JSON.stringify(slip.lines);
   const hit = pictureCache.get(key);
   if (hit) return hit;
-  const canvas = await drawSlip(slip, paper, await logoCanvases(slip, paper));
-  const { bits, widthBytes, height } = canvasBits(canvas, 150);
+  const { bits, widthBytes, height, canvas: drawn } = await slipDots(slip, paper);
+  // A copy: the drawn canvas stays as it is for printing.
+  const canvas = document.createElement('canvas');
+  canvas.width = drawn.width;
+  canvas.height = drawn.height;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(canvas.width, height);
   for (let y = 0; y < height; y++)
@@ -175,9 +208,10 @@ async function sendBytes(cfg: PrinterConfig, data: Uint8Array): Promise<void> {
       return PosPrinter.classicWrite({
         address: cfg.deviceId,
         data: bytesToBase64(data),
-        // ≈ 10 KB/s (normal) or 4 KB/s (slow): what the printer's inside can take without dropping parts.
-        chunkSize: cfg.bleSpeed === 'slow' ? 128 : 256,
-        delayMs: cfg.bleSpeed === 'slow' ? 30 : 26,
+        // Normal ≈ 50 KB/s (a picture bill in about 2 s – Bluetooth itself holds back when the
+        // printer is busy); Slow ≈ 10 KB/s for printers that print half a slip or garbage.
+        chunkSize: cfg.bleSpeed === 'slow' ? 256 : 1024,
+        delayMs: cfg.bleSpeed === 'slow' ? 26 : 20,
       });
     case 'usb':
       if (!cfg.deviceId) throw new Error('Choose the USB printer first (Settings → Printer).');
@@ -203,9 +237,16 @@ export async function printSlips(slips: Slip[], cfg: PrinterConfig, opts: PrintO
   }
 
   try {
+    // The next slip is drawn while the one before is still going over Bluetooth / WiFi.
+    let ready = slipBytes(slips[0], cfg);
     for (let i = 0; i < slips.length; i++) {
       opts.onProgress?.({ index: i, count: slips.length, waiting: 0 });
-      await sendBytes(cfg, await slipBytes(slips[i], cfg));
+      const bytes = await ready;
+      if (i + 1 < slips.length) {
+        ready = slipBytes(slips[i + 1], cfg);
+        ready.catch(() => {}); // a failure shows when it is awaited
+      }
+      await sendBytes(cfg, bytes);
       const last = i === slips.length - 1;
       if (!last && cfg.cut !== 'cutter' && cfg.tearPauseSec > 0) {
         // Wait for the slip to come out + the time to tear it off.

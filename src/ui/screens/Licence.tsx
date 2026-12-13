@@ -36,6 +36,12 @@ export function licenceText(L: LicenceStatus, ordersToday: number): string {
       return 'Switched off by Vyranium';
     case 'clock':
       return "Phone's date/time is wrong";
+    case 'elsewhere':
+      return 'This licence belongs to another shop – demo only';
+    case 'devices':
+      return 'Too many devices for this licence – demo only';
+    case 'unconfirmed':
+      return 'Connect to the internet once to confirm the licence';
   }
 }
 
@@ -55,6 +61,12 @@ export function licenceTextUr(L: LicenceStatus, ordersToday: number): string {
       return 'وائرینیم نے بند کر دیا';
     case 'clock':
       return 'فون کی تاریخ / وقت غلط ہے';
+    case 'elsewhere':
+      return 'یہ لائسنس کسی اور دکان کا ہے – صرف ڈیمو';
+    case 'devices':
+      return 'اس لائسنس پر زیادہ ڈیوائسز – صرف ڈیمو';
+    case 'unconfirmed':
+      return 'لائسنس کی تصدیق کے لیے ایک بار انٹرنیٹ چلائیں';
   }
 }
 
@@ -72,7 +84,7 @@ export function LicenceBar() {
   const t = useT();
   const soon = L.kind === 'active' && L.plan !== 'lifetime' && L.daysLeft <= 5;
   if (!L.demo && L.kind !== 'grace' && !soon) return null;
-  const bad = L.kind === 'grace' || soon;
+  const bad = L.kind === 'grace' || soon || L.kind === 'elsewhere' || L.kind === 'devices' || L.kind === 'unconfirmed';
   return (
     <button className={`licbar ${bad ? 'bad' : ''}`} onClick={() => open({ name: 'licence' })}>
       <Icon name={bad ? 'warning' : 'lock-key'} size={15} fill />

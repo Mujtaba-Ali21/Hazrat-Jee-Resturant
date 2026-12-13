@@ -1,4 +1,4 @@
-// Firestore security rules for the Crispy Bite POS (Vyranium).
+// Firestore security rules for the Vyranium shop apps (Hazrat Jee, Crispy Bite …).
 // Paste this into: Firebase console → Firestore Database → Rules → Publish.
 //
 // How the data is protected:
@@ -29,6 +29,26 @@ service cloud.firestore {
       // Records are never really deleted (they get "deleted: true" instead).
       allow delete: if false;
     }
+
+    // One licence = one shop. The first device online claims it for its shop (a fingerprint
+    // of the shop code, never the code itself). It can't be moved afterwards – except a claim
+    // made by a single device without backup ("dev-…"), which moves to its shop once.
+    // Vyranium frees a licence by deleting the record in the Firebase console.
+    match /licences/{licId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && licOk();
+      allow update: if signedIn() && licOk()
+        && resource.data.shop.matches('dev-[0-9a-f]{64}')
+        && request.resource.data.shop.matches('[0-9a-f]{64}');
+      allow delete: if false;
+    }
+  }
+
+  function licOk() {
+    return request.resource.data.keys().hasOnly(['shop', 'at', 'n'])
+      && request.resource.data.shop is string
+      && request.resource.data.shop.matches('(dev-)?[0-9a-f]{64}')
+      && request.resource.data.at is int;
   }
 
   // The control record holds one signed Vyranium code (the app checks the signature).

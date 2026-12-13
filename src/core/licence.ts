@@ -113,7 +113,9 @@ export interface LicenceState {
   lastOnline?: number;
 }
 
-export type LicenceKind = 'demo' | 'demo-over' | 'active' | 'grace' | 'expired' | 'revoked' | 'clock';
+/** elsewhere = the licence belongs to another shop · devices = over the licence's device limit ·
+ *  unconfirmed = never checked online for 7 days (see sync/licBind.ts). These three work as the demo. */
+export type LicenceKind = 'demo' | 'demo-over' | 'active' | 'grace' | 'expired' | 'revoked' | 'clock' | 'elsewhere' | 'devices' | 'unconfirmed';
 
 export interface LicenceStatus {
   kind: LicenceKind;

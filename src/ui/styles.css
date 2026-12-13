@@ -1448,3 +1448,10 @@ svg.food { width: 100%; height: 100%; display: block; }
 .btoff-ic i { position: absolute; width: 3px; height: 46px; background: var(--neg, #c0392b); border-radius: 2px; transform: rotate(45deg); box-shadow: 0 0 0 2px var(--well-2); }
 .pp-cut { position: absolute; left: 0; right: 0; bottom: 0; border-bottom: 2px dashed #d33; display: flex; justify-content: flex-end; }
 .pp-cut span { transform: translateY(50%); margin-right: 8px; color: #d33; }
+/* The big token never climbs onto the "Token" word above it: room above the tall serif digits,
+   smaller for 3-4 digits (501, 1001), and never taller than the screen allows when sideways. */
+.done .big small { margin-bottom: 6px; }
+.done .big .n { line-height: 1.08; padding-top: 0.02em; font-size: clamp(88px, min(34vw, 24vh), 190px); }
+.done .big .n.len3 { font-size: clamp(80px, min(27vw, 21vh), 160px); }
+.done .big .n.len4, .done .big .n.len5 { font-size: clamp(68px, min(21vw, 17vh), 132px); }
+.bigrow .n { line-height: 1.08; }

@@ -60,7 +60,7 @@ export function DoneScreen() {
         ) : !many ? (
           <div className="big">
             <small>Token</small>
-            <div className="n">{tokenLabel(tokens[0])}</div>
+            <div className={`n len${Math.min(5, tokenLabel(tokens[0]).length)}`}>{tokenLabel(tokens[0])}</div>
             <div className="what">{order.staff ? `With ${order.staff}` : tokenName(order, tokens[0])}</div>
           </div>
         ) : (
