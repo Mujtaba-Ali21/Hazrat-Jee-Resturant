@@ -97,4 +97,24 @@ describe('token numbers on two devices', () => {
     expect((await repo.ordersBetween(first.day, first.day)).length).toBe(0);
     expect(token(await repo.placeOrder(order(), shop, [kitchen], { multi: false, take }))).toBe(1);
   });
+
+  it('return / change: total, discount and money follow; udhar khata moves by the difference', async () => {
+    current = 'A';
+    const two = { ...order(), lines: [line, { ...line, key: 'y', itemId: 'tea', unitPrice: 100, basePrice: 100 }], discount: 40 } as unknown as import('./repo').NewOrder;
+    const o = await repo.placeOrder(two, shop, [kitchen], { multi: false, take });
+    expect(o.total).toBe(360);
+    const r = await repo.changeOrder(o, [1, 0]);
+    expect(r.order.lines.length).toBe(1);
+    expect(r.order.total).toBe(300 - 30); // discount scaled with what is left
+    expect(r.diff).toBe(270 - 360);
+    expect(r.order.changes).toBe(1);
+    const more = await repo.changeOrder(r.order, [2]);
+    expect(more.diff).toBe(more.order.total - r.order.total);
+    await expect(repo.changeOrder(o, [0, 0])).rejects.toThrow();
+    // udhar: the khata gets a correction for the difference
+    const u = await repo.placeOrder({ ...order(), pay: 'udhar', partyId: 'p1' } as unknown as import('./repo').NewOrder, shop, [kitchen], { multi: false, take });
+    await repo.changeOrder(u, [2]);
+    const led = [...mem().docs.entries()].filter(([k]) => k.startsWith('ledger/')).map(([, v]) => v as unknown as { type: string; amount: number; adj?: boolean });
+    expect(led.some((e) => e.type === 'udhar' && e.amount === 300 && e.adj)).toBe(true);
+  });
 });

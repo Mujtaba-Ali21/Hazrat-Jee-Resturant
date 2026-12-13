@@ -344,6 +344,54 @@ export function undoOrder(order: Order, printed: boolean): Promise<void> {
 }
 
 /** Owner cancels an order from the Tokens screen (refund). Numbers are never reused. */
+/**
+ * A customer comes back: some items returned, or more of an item added (same order, same token).
+ * `qtys` = the new number of each line (0 = returned). Prices, discount (scaled), stock used and
+ * the profit all follow, because they are all worked out from the order's lines. An udhar order's
+ * khata moves by the difference. Returns the changed order and the difference
+ * (minus = give that much back to the customer, plus = take that much more).
+ */
+export async function changeOrder(order: Order, qtys: number[], dayStartHour = 5): Promise<{ order: Order; diff: number }> {
+  const lines = order.lines.map((l, i) => ({ ...l, qty: Math.max(0, Math.round(qtys[i] ?? l.qty)) })).filter((l) => l.qty > 0);
+  if (!lines.length) throw new Error('Nothing left – cancel the order instead.');
+  const oldSub = order.sub ?? order.lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+  const sub = lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+  const discount = order.discount ? Math.min(sub, Math.round((order.discount * sub) / Math.max(1, oldSub))) : 0;
+  const total = Math.max(0, sub - discount + (order.deliveryFee ?? 0));
+  const diff = total - order.total;
+  const has = (t: Order['tokens'][number]) =>
+    t.itemId === ORDER_SLIP_KEY || (t.itemId.startsWith('stall:') ? lines.some((l) => `stall:${l.counterId}` === t.itemId) : lines.some((l) => l.itemId === t.itemId));
+  const now = Date.now();
+  const paidNow = order.paidNow ? Math.min(order.paidNow, total) : order.paidNow;
+  const o: Order = {
+    ...order,
+    lines,
+    sub,
+    ...(order.discount ? { discount } : {}),
+    total,
+    ...(order.cost !== undefined ? { cost: lines.reduce((s, l) => s + (l.cost ?? 0) * l.qty, 0) } : {}),
+    tokens: order.tokens.filter(has),
+    ...(order.given ? { given: Math.max(order.given + Math.max(0, diff), total), change: Math.max(0, Math.max(order.given + Math.max(0, diff), total) - total) } : {}),
+    ...(paidNow !== undefined ? { paidNow } : {}),
+    changes: (order.changes ?? 0) + 1,
+    changedAt: now,
+    lastDiff: diff,
+  };
+  const db = await openStore();
+  await db.put('orders', [o]);
+  if (order.partyId) {
+    const owedBefore = order.total - (order.paidNow ?? 0);
+    const owedAfter = total - (paidNow ?? 0);
+    const d = owedAfter - owedBefore;
+    if (d) {
+      await db.put('ledger', [
+        { id: newId(), updatedAt: now, at: now, day: businessDay(now, dayStartHour), partyId: order.partyId, type: d > 0 ? 'udhar' : 'paid', amount: Math.abs(d), orderId: order.id, orderNo: order.number, note: `Order ${order.number} changed`, adj: true } as LedgerEntry,
+      ]);
+    }
+  }
+  return { order: o, diff };
+}
+
 export async function cancelOrder(order: Order): Promise<Order> {
   const o: Order = { ...order, status: 'cancelled', cancelledAt: Date.now() };
   await (await openStore()).put('orders', [o]);
@@ -363,7 +411,7 @@ async function reverseUdhar(order: Order, why: 'cancel' | 'undo'): Promise<void>
   const owed = lines.reduce((s, e) => s + (e.type === 'udhar' ? e.amount : -e.amount), 0);
   if (owed > 0) {
     const now = Date.now();
-    await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day: order.day, partyId: order.partyId, type: 'paid', amount: owed, orderId: order.id, orderNo: order.number, note: `Order ${order.number} cancelled` } as LedgerEntry]);
+    await db.put('ledger', [{ id: newId(), updatedAt: now, at: now, day: order.day, partyId: order.partyId, type: 'paid', amount: owed, orderId: order.id, orderNo: order.number, note: `Order ${order.number} cancelled`, adj: true } as LedgerEntry]);
   }
 }
 

@@ -14,6 +14,7 @@ import { cartCount, cartTotal, defaultChoices, lineDetail, lineTotal, qtyInCart 
 import { quickCash, rs } from '../../core/money';
 import { groupLines, tokenLabel } from '../../core/slips';
 import type { Item, OptionGroup, PayMethod } from '../../core/types';
+import { onViewport, stableSize } from '../viewport';
 import { useApp } from '../../state/app';
 import { L, Ur, Seg, usePress, useT } from '../components/bits';
 import { onShift } from '../../core/shifts';
@@ -795,15 +796,13 @@ function PanelWrap({ head, foot, children }: { open: boolean; onClose: () => voi
 /** True on tablets in landscape and computers: the order stays open on the right. */
 function useWide(): boolean {
   // Tablets in landscape, computers, and phones turned sideways: the order stays open on the right.
-  const q = '(min-width: 640px) and (min-aspect-ratio: 5/4)';
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia?.(q);
-    if (!m) return;
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
+  // From the stable screen size, so the keyboard coming up never flips the layout.
+  const calc = () => {
+    const { w, h } = stableSize();
+    return w >= 640 && w / h >= 5 / 4;
+  };
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && calc());
+  useEffect(() => onViewport(() => setWide(calc())), []);
   return !!wide;
 }
 

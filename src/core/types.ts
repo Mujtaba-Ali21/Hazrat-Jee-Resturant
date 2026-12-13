@@ -331,6 +331,11 @@ export interface Order extends BaseDoc {
   tokens: IssuedToken[];
   status: 'done' | 'cancelled';
   cancelledAt?: number;
+  /** Changed after it was printed (items returned or added): how many times, and the last time. */
+  changes?: number;
+  changedAt?: number;
+  /** What the last change did to the total (minus = given back to the customer). */
+  lastDiff?: number;
   deviceId: string;
 }
 
@@ -470,6 +475,8 @@ export interface LedgerEntry extends BaseDoc {
   moveGroup?: ID;
   note?: string;
   by?: string;
+  /** A correction, not money: the order was cancelled or changed (never counted as money received). */
+  adj?: boolean;
 }
 
 /** Vyranium control: the shop's newest licence code, shared with every linked device. */

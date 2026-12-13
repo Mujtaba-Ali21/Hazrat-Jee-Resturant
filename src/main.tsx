@@ -10,6 +10,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { isNative } from './platform/device';
 import { App } from './ui/App';
+import { startViewport } from './ui/viewport';
+
+startViewport();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

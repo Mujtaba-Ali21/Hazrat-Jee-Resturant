@@ -55,6 +55,7 @@ export function udharInPeriod(ledger: LedgerEntry[], parties: Party[], from: str
     const sup = kind.get(e.partyId) === 'supplier';
     if (e.type === 'udhar') sup ? (out.supplierUdhar += e.amount) : (out.given += e.amount);
     else if (sup) out.supplierPaid += e.amount;
+    else if (e.adj) out.given -= e.amount; // a cancelled / changed order: less was given on udhar
     else {
       out.received += e.amount;
       if ((e.pay ?? 'cash') === 'cash') out.receivedCash += e.amount;

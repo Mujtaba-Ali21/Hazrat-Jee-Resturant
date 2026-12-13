@@ -409,6 +409,7 @@ function lineRows(lines: OrderLine[], withPrices: boolean, withName: boolean, de
 function moneyBlock(order: Order, slipCount: number, hide: Set<string> = new Set()): SlipLine[] {
   const out: SlipLine[] = [];
   const label = slipCount > 1 ? `TOTAL (${slipCount} slips)` : 'TOTAL';
+  if (order.changes) out.push({ t: 'text', text: 'CHANGED ORDER', align: 'center', bold: true });
   if (order.discount || order.deliveryFee) out.push({ t: 'row', left: 'Items', right: rs(order.sub ?? order.total) });
   if (order.discount) out.push({ t: 'row', left: `Discount${order.discountNote ? ` (${order.discountNote})` : ''}`, right: '- ' + rs(order.discount) });
   if (order.deliveryFee) out.push({ t: 'row', left: 'Delivery', right: rs(order.deliveryFee) });

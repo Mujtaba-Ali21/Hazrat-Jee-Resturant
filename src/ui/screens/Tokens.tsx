@@ -10,7 +10,7 @@ import { rs } from '../../core/money';
 import { buildSlips, tokenLabel } from '../../core/slips';
 import { addDays, businessDay, clock, shortDate } from '../../core/time';
 import type { Order } from '../../core/types';
-import { cancelOrder, log, ordersBetween } from '../../data/repo';
+import { cancelOrder, changeOrder, log, ordersBetween } from '../../data/repo';
 import { useApp } from '../../state/app';
 import { sync } from '../../sync/sync';
 import { Ur } from '../components/bits';
@@ -164,6 +164,8 @@ function OrderSheet({ order, onClose, onChanged, counters }: { order: Order | nu
   const isUnlocked = useApp((s) => s.isUnlocked);
   const say = useApp((s) => s.say);
   const [asking, setAsking] = useState(false);
+  const [askFor, setAskFor] = useState<'cancel' | 'change'>('cancel');
+  const [changing, setChanging] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [pinErr, setPinErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -226,12 +228,27 @@ function OrderSheet({ order, onClose, onChanged, counters }: { order: Order | nu
               <Icon name="printer" size={18} /> Print all again
             </button>
             {order.status === 'done' && (
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  if (isUnlocked()) setChanging(true);
+                  else {
+                    setAskFor('change');
+                    setAsking(true);
+                  }
+                }}
+              >
+                <Icon name="arrow-counter-clockwise" size={18} /> Return / change
+              </button>
+            )}
+            {order.status === 'done' && (
               <button className="btn danger" onClick={() => setConfirm(true)}>
                 <Icon name="x-circle" size={18} /> Cancel order
               </button>
             )}
           </div>
-          {order.status === 'done' && <p className="hint">Cancelled orders stay in the list but are left out of the sales.</p>}
+          {order.changes ? <p className="hint">Changed {order.changes === 1 ? 'once' : `${order.changes} times`} after printing{order.lastDiff ? ` · last change ${order.lastDiff < 0 ? 'gave back' : 'took'} ${rs(Math.abs(order.lastDiff))}` : ''}.</p> : null}
+          {order.status === 'done' && <p className="hint">Return / change: the customer brings something back or wants more of an item. To swap for a different item, return it here and ring up the new one as a new order. Cancelled orders stay in the list but are left out of the sales.</p>}
         </>
       )}
       <Confirm
@@ -244,21 +261,109 @@ function OrderSheet({ order, onClose, onChanged, counters }: { order: Order | nu
         onYes={() => {
           setConfirm(false);
           if (isUnlocked()) void doCancel();
-          else setAsking(true);
+          else {
+            setAskFor('cancel');
+            setAsking(true);
+          }
         }}
       />
       {order && asking && (
         <PinPad
-          title="Owner PIN to cancel"
+          title={askFor === 'cancel' ? 'Owner PIN to cancel' : 'Owner PIN to change the order'}
           error={pinErr}
           onDone={(p) => {
             if (checkPin(p, shop.pin)) {
               setPinErr(null);
-              void doCancel();
+              if (askFor === 'cancel') void doCancel();
+              else {
+                setAsking(false);
+                setChanging(true);
+              }
             } else setPinErr('Wrong PIN.');
           }}
         />
       )}
+      {order && changing && (
+        <ChangeSheet
+          order={order}
+          onClose={() => setChanging(false)}
+          onDone={async (o, diff) => {
+            setChanging(false);
+            say(diff < 0 ? `Order #${o.number} changed – give back ${rs(-diff)}` : diff > 0 ? `Order #${o.number} changed – take ${rs(diff)} more` : `Order #${o.number} changed`);
+            onChanged();
+            await reprint(o);
+          }}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+/** Return items / add more of an item to a printed order. Shows the money to give back or take. */
+function ChangeSheet({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: (o: Order, diff: number) => void }) {
+  const [q, setQ] = useState(() => order.lines.map((l) => l.qty));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const sub = order.lines.reduce((s, l, i) => s + l.unitPrice * q[i], 0);
+  const oldSub = order.sub ?? order.lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+  const discount = order.discount ? Math.min(sub, Math.round((order.discount * sub) / Math.max(1, oldSub))) : 0;
+  const total = Math.max(0, sub - discount + (order.deliveryFee ?? 0));
+  const diff = total - order.total;
+  const same = q.every((n, i) => n === order.lines[i].qty);
+  const none = q.every((n) => n === 0);
+  const set = (i: number, n: number) => setQ(q.map((x, j) => (j === i ? Math.max(0, n) : x)));
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await changeOrder(order, q, useApp.getState().shop?.dayStartHour);
+      const gone = order.lines.map((l, i) => (q[i] !== l.qty ? `${l.nameEn} ${l.qty}→${q[i]}` : '')).filter(Boolean);
+      void log({ at: Date.now(), kind: 'cancel', text: `Order ${order.number} changed: ${rs(order.total)} → ${rs(r.order.total)}`, detail: gone.join(', ') || undefined, amount: r.diff, by: useApp.getState().cashier || undefined }, useApp.getState().shop?.dayStartHour);
+      onDone(r.order, r.diff);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const payText = order.pay === 'udhar' ? 'on the khata' : order.pay === 'cash' ? 'in cash' : `by ${PAY_LABEL[order.pay].en.toLowerCase()}`;
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`Return / change – order #${order.number}`}
+      foot={
+        <button className="btn primary block" disabled={busy || same || none} onClick={save}>
+          {none ? 'Nothing left – cancel the order instead' : diff < 0 ? `Save · give back ${rs(-diff)}` : diff > 0 ? `Save · take ${rs(diff)} more` : 'Save'}
+        </button>
+      }
+    >
+      <p className="hint">Make the numbers what the customer keeps. 0 = returned.</p>
+      <div className="chg-list">
+        {order.lines.map((l, i) => (
+          <div className={`chg-row${q[i] !== l.qty ? ' on' : ''}`} key={l.key ?? i}>
+            <span className="nm">
+              <b>{l.nameEn}{l.sizeEn ? ` (${l.sizeEn})` : ''}</b>
+              <span className="muted small">{rs(l.unitPrice)} each · was {l.qty}</span>
+            </span>
+            <span className="qty">
+              <button className="qbtn" aria-label={`One less ${l.nameEn}`} onClick={() => set(i, q[i] - 1)} disabled={q[i] <= 0}>−</button>
+              <b className="num">{q[i]}</b>
+              <button className="qbtn" aria-label={`One more ${l.nameEn}`} onClick={() => set(i, q[i] + 1)}>+</button>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="chg-sum">
+        <div><span>Was</span><b className="num">{rs(order.total)}</b></div>
+        <div><span>Now</span><b className="num">{rs(total)}</b></div>
+        <div className={diff < 0 ? 'back' : diff > 0 ? 'more' : ''}>
+          <span>{diff < 0 ? `Give back ${payText}` : diff > 0 ? `Take more ${payText}` : 'No money changes'}</span>
+          <b className="num">{rs(Math.abs(diff))}</b>
+        </div>
+      </div>
+      {err && <p className="err">{err}</p>}
+      <p className="hint">Stock, profit and the day's sales follow by themselves. The new bill prints with "CHANGED ORDER" on it.</p>
     </Sheet>
   );
 }

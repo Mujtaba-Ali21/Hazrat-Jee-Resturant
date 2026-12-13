@@ -1268,26 +1268,25 @@ svg.food { width: 100%; height: 100%; display: block; }
 .order-wide .menu-scroll.with-bar { padding-bottom: 16px; }
 
 /* Short screens in landscape: keep the menu visible – everything above it gets smaller. */
-@media (max-height: 700px) and (min-aspect-ratio: 5/4) {
-  .appbar { height: 50px; }
-  .appbar .iconbtn { width: 40px; height: 40px; }
-  .tokpill { padding-top: 2px; padding-bottom: 2px; }
-  .licbar { padding: 5px 10px; margin-bottom: 6px; font-size: 12.5px; }
-  .vyrmsg { padding: 6px 10px; font-size: 13px; }
-  .vyrmsg .ur { display: none; }
-  .shiftbar { padding-bottom: 6px; }
-  .shift-seg button { min-height: 32px; font-size: 13px; }
-  .shift-seg .bi > .ur { display: none; }
-  .chips { padding-bottom: 6px; }
-  .chip .ur, .chip .bi > .ur { display: none; }
-  [data-lang='ur'] .chip .ur { display: inline; }
-  .order-screen .banner { padding: 8px 12px; margin-bottom: 8px; }
-  .order-screen .banner .tx > span { display: none; }
-  .menu-h { margin-top: 4px; }
-  .tab { min-height: 50px; }
-  .tab .pill { height: 26px; }
-  .tab .bi > .ur { display: none; }
-}
+/*  was @media (max-height: 700px) and (min-aspect-ratio: 5/4) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-h700.vp-a54 .appbar { height: 50px; }
+html.vp-h700.vp-a54 .appbar .iconbtn { width: 40px; height: 40px; }
+html.vp-h700.vp-a54 .tokpill { padding-top: 2px; padding-bottom: 2px; }
+html.vp-h700.vp-a54 .licbar { padding: 5px 10px; margin-bottom: 6px; font-size: 12.5px; }
+html.vp-h700.vp-a54 .vyrmsg { padding: 6px 10px; font-size: 13px; }
+html.vp-h700.vp-a54 .vyrmsg .ur { display: none; }
+html.vp-h700.vp-a54 .shiftbar { padding-bottom: 6px; }
+html.vp-h700.vp-a54 .shift-seg button { min-height: 32px; font-size: 13px; }
+html.vp-h700.vp-a54 .shift-seg .bi > .ur { display: none; }
+html.vp-h700.vp-a54 .chips { padding-bottom: 6px; }
+html.vp-h700.vp-a54 .chip .ur, html.vp-h700.vp-a54 .chip .bi > .ur { display: none; }
+html.vp-h700.vp-a54 [data-lang='ur'] .chip .ur { display: inline; }
+html.vp-h700.vp-a54 .order-screen .banner { padding: 8px 12px; margin-bottom: 8px; }
+html.vp-h700.vp-a54 .order-screen .banner .tx > span { display: none; }
+html.vp-h700.vp-a54 .menu-h { margin-top: 4px; }
+html.vp-h700.vp-a54 .tab { min-height: 50px; }
+html.vp-h700.vp-a54 .tab .pill { height: 26px; }
+html.vp-h700.vp-a54 .tab .bi > .ur { display: none; }
 
 /* Tablets in portrait (Fire HD 8 upright, ~600 px wide): three cards a row, roomy buttons. */
 @media (min-width: 560px) and (max-width: 819px) {
@@ -1342,83 +1341,76 @@ svg.food { width: 100%; height: 100%; display: block; }
 
 /* Any screen on its side (phone or tablet, the website on a computer): the tabs become a
    slim rail on the left, so the full height goes to the menu and the order. */
-@media (orientation: landscape) and (min-aspect-ratio: 4/3) {
-  .app { padding-left: 0; padding-right: 0; }
-  .tabview { margin-left: calc(80px + min(var(--sal), 30px)); }
-  .tabbar {
+/*  was @media (orientation: landscape) and (min-aspect-ratio: 4/3) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-a43 .app { padding-left: 0; padding-right: 0; }
+html.vp-land.vp-a43 .tabview { margin-left: calc(80px + min(var(--sal), 30px)); }
+html.vp-land.vp-a43 .tabbar {
     position: absolute; left: 0; top: 0; bottom: 0; width: calc(80px + min(var(--sal), 30px)); grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-rows: min-content; align-content: center; gap: 6px;
     padding: calc(var(--sat) + 4px) 4px calc(var(--sab) + 4px) calc(min(var(--sal), 30px) + 4px);
     background: var(--bg); box-shadow: 1px 0 0 var(--line);
   }
-  .tab { min-height: 52px; }
-  .tab .pill { width: 52px; height: 28px; }
-  .tab .lk { left: calc(50% + 10px); }
-  .tabview > .screen, .tabview > .order-wrap { right: var(--sar); }
-  .vyrmsg { margin-left: calc(90px + min(var(--sal), 30px)); }
-}
+html.vp-land.vp-a43 .tab { min-height: 52px; }
+html.vp-land.vp-a43 .tab .pill { width: 52px; height: 28px; }
+html.vp-land.vp-a43 .tab .lk { left: calc(50% + 10px); }
+html.vp-land.vp-a43 .tabview > .screen, html.vp-land.vp-a43 .tabview > .order-wrap { right: var(--sar); }
+html.vp-land.vp-a43 .vyrmsg { margin-left: calc(90px + min(var(--sal), 30px)); }
 /* Phones sideways (under ~500 px tall): everything above the menu shrinks too. */
-@media (orientation: landscape) and (max-height: 520px) {
-  .tab { min-height: 48px; }
-  .tab .pill { width: 50px; height: 26px; }
-  .tab .bi > .ur, .tab .ur { display: none; }
-  [data-lang='ur'] .tab .ur { display: inline; }
-  .tab .en { font-size: 11px; }
-  .appbar { height: 46px; padding: 0 10px; }
-  .appbar .iconbtn { width: 38px; height: 38px; }
-  .logo-t, .logo-hj, .logo-cb .t { display: none; }
-  .menu-h { margin: 4px 4px 6px; }
-  .menu-h .ur { display: none; }
-  .licbar { padding: 4px 10px; margin-bottom: 4px; font-size: 12px; }
-  .chips { padding: 2px 12px 6px; }
-  .chip { min-height: 34px; padding-top: 0; padding-bottom: 0; }
-  .chip .ur, .chip .bi > .ur { display: none; }
-  .card .well { aspect-ratio: 16 / 9; }
-  .scroll { padding-left: 12px; padding-right: 12px; }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .cart-panel .cp-head { padding-top: calc(var(--sat) + 6px); }
-  .cart-panel .bi > .ur, .cart-panel .ur { display: none; }
-  .cart-panel .cp-foot { padding-top: 6px; padding-bottom: 8px; }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .order-wide { grid-template-columns: minmax(0, 1fr) 290px; }
-  .order-wide .grid, .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-  .order-wide .appbar .tokpill { display: none; }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .order-wide .licbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cart-panel .seg button { font-size: 13px; padding: 0 4px; gap: 4px; }
-  .cart-panel .seg button svg { display: none; }
-}
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .tab { min-height: 48px; }
+html.vp-land.vp-h520 .tab .pill { width: 50px; height: 26px; }
+html.vp-land.vp-h520 .tab .bi > .ur, html.vp-land.vp-h520 .tab .ur { display: none; }
+html.vp-land.vp-h520 [data-lang='ur'] .tab .ur { display: inline; }
+html.vp-land.vp-h520 .tab .en { font-size: 11px; }
+html.vp-land.vp-h520 .appbar { height: 46px; padding: 0 10px; }
+html.vp-land.vp-h520 .appbar .iconbtn { width: 38px; height: 38px; }
+html.vp-land.vp-h520 .logo-t, html.vp-land.vp-h520 .logo-hj, html.vp-land.vp-h520 .logo-cb .t { display: none; }
+html.vp-land.vp-h520 .menu-h { margin: 4px 4px 6px; }
+html.vp-land.vp-h520 .menu-h .ur { display: none; }
+html.vp-land.vp-h520 .licbar { padding: 4px 10px; margin-bottom: 4px; font-size: 12px; }
+html.vp-land.vp-h520 .chips { padding: 2px 12px 6px; }
+html.vp-land.vp-h520 .chip { min-height: 34px; padding-top: 0; padding-bottom: 0; }
+html.vp-land.vp-h520 .chip .ur, html.vp-land.vp-h520 .chip .bi > .ur { display: none; }
+html.vp-land.vp-h520 .card .well { aspect-ratio: 16 / 9; }
+html.vp-land.vp-h520 .scroll { padding-left: 12px; padding-right: 12px; }
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .cart-panel .cp-head { padding-top: calc(var(--sat) + 6px); }
+html.vp-land.vp-h520 .cart-panel .bi > .ur, html.vp-land.vp-h520 .cart-panel .ur { display: none; }
+html.vp-land.vp-h520 .cart-panel .cp-foot { padding-top: 6px; padding-bottom: 8px; }
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .order-wide { grid-template-columns: minmax(0, 1fr) 290px; }
+html.vp-land.vp-h520 .order-wide .grid, html.vp-land.vp-h520 .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+html.vp-land.vp-h520 .order-wide .appbar .tokpill { display: none; }
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .order-wide .licbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.vp-land.vp-h520 .cart-panel .seg button { font-size: 13px; padding: 0 4px; gap: 4px; }
+html.vp-land.vp-h520 .cart-panel .seg button svg { display: none; }
 /* Urdu lines inside banners need their own height (Nastaliq is tall) – no overlapping. */
 .banner .tx .ur, .banner .tx .bi > .ur { display: block; line-height: 2.2; font-size: 13px; color: inherit; opacity: 0.8; padding-bottom: 2px; }
 /* Phones: the four stock actions in two rows of two (four in a row was cramped). */
 @media (max-width: 480px) {
   .acts4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (orientation: landscape) and (max-height: 520px) {
-  .ptitle { padding-top: 6px; padding-bottom: 4px; }
-  .ptitle .l b { font-size: 22px; }
-  .ptitle .l .ur { display: none; }
-}
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .ptitle { padding-top: 6px; padding-bottom: 4px; }
+html.vp-land.vp-h520 .ptitle .l b { font-size: 22px; }
+html.vp-land.vp-h520 .ptitle .l .ur { display: none; }
 /* Full-screen pages keep clear of a camera hole on the side (phone sideways). */
 .page { padding-left: var(--sal); padding-right: var(--sar); }
 .pn-how { margin-top: 10px; }
 /* PIN pad: always reachable (scrolls if it must), never under the navigation bar. */
 .pin-l, .pin-r { display: contents; }
 .pin-page .pinpad { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: calc(var(--sab) + 16px); }
-@media (orientation: landscape) and (max-height: 700px) {
-  .pinpad { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 48px; row-gap: 0; padding-top: 4px; }
-  .pin-l { display: flex; flex-direction: column; align-items: center; max-width: 320px; }
-  .pin-r { display: flex; flex-direction: column; align-items: center; width: 300px; flex: none; }
-  .pinpad .lockc { width: 52px; height: 52px; margin-top: 0; }
-  .pinpad .msg { margin: 8px 0 12px; }
-  .pinpad .dots { margin-bottom: 0; }
-  .pinpad .keypad { gap: 8px 16px; }
-  .pinpad .key { height: 54px; }
-  .pinpad .pin-ok { margin-top: 10px; }
-  .pinpad .forgot { flex-basis: 100%; margin-top: 8px; text-align: center; }
-}
+/*  was @media (orientation: landscape) and (max-height: 700px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h700 .pinpad { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 48px; row-gap: 0; padding-top: 4px; }
+html.vp-land.vp-h700 .pin-l { display: flex; flex-direction: column; align-items: center; max-width: 320px; }
+html.vp-land.vp-h700 .pin-r { display: flex; flex-direction: column; align-items: center; width: 300px; flex: none; }
+html.vp-land.vp-h700 .pinpad .lockc { width: 52px; height: 52px; margin-top: 0; }
+html.vp-land.vp-h700 .pinpad .msg { margin: 8px 0 12px; }
+html.vp-land.vp-h700 .pinpad .dots { margin-bottom: 0; }
+html.vp-land.vp-h700 .pinpad .keypad { gap: 8px 16px; }
+html.vp-land.vp-h700 .pinpad .key { height: 54px; }
+html.vp-land.vp-h700 .pinpad .pin-ok { margin-top: 10px; }
+html.vp-land.vp-h700 .pinpad .forgot { flex-basis: 100%; margin-top: 8px; text-align: center; }
 
 /* Wide screens (tablet on its side, computer): use the width – more on screen, not bigger. */
 @media (min-width: 900px) {
@@ -1436,16 +1428,17 @@ svg.food { width: 100%; height: 100%; display: block; }
 .cart-panel { animation: panelin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes panelin { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cart-panel { animation: none; } }
-@media (orientation: landscape) and (max-height: 520px) {
-  .hero-flow { gap: 8px; margin-bottom: 8px; }
-  .hero-flow > .hero { flex-basis: 280px; }
-}
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .hero-flow { gap: 8px; margin-bottom: 8px; }
+html.vp-land.vp-h520 .hero-flow > .hero { flex-basis: 280px; }
 /* Order panel: the four ways to pay always fit on one line; the total never breaks. */
 .cart-panel .pay-seg { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
 .cart-panel .pay-seg > button { gap: 4px; font-size: 13.5px; padding: 0 4px; }
 .cart-panel .pay-seg > button svg { display: none; }
 .totrow .v { white-space: nowrap; }
-@media (orientation: landscape) and (max-height: 520px) { .cart-panel .totrow .v { font-size: 23px; } .cart-panel .totrow .k .cnt { display: none; } }
+/*  was @media (orientation: landscape) and (max-height: 520px) – follows the stable screen size (ui/viewport.ts), not the keyboard-shrunk page  */
+html.vp-land.vp-h520 .cart-panel .totrow .v { font-size: 23px; }
+html.vp-land.vp-h520 .cart-panel .totrow .k .cnt { display: none; }
 /* Bluetooth is off */
 .btoff { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 6px 4px 4px; }
 .btoff b { font-size: 17px; }
@@ -1469,3 +1462,21 @@ svg.food { width: 100%; height: 100%; display: block; }
 .fresh .btn.hold { margin-top: 14px; position: relative; overflow: hidden; }
 .fresh .btn.hold.holding::after { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0.18; transform-origin: left; animation: freshfill 2s linear forwards; }
 @keyframes freshfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Keyboard up: the sheet sits right on top of it (no room kept for the hidden navigation bar). */
+html.kb .sheet { padding-bottom: 10px; max-height: calc(100% - 8px); }
+html.kb .sheet.tall { height: calc(100% - 8px); }
+
+/* Return / change an order */
+.chg-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.chg-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--bg); }
+.chg-row.on { outline: 2px solid var(--print); }
+.chg-row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chg-row .qty { display: flex; align-items: center; gap: 10px; }
+.chg-row .qty .num { min-width: 22px; text-align: center; font-size: 18px; }
+.chg-row .qbtn { width: 40px; height: 40px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 22px; line-height: 1; }
+.chg-row .qbtn:disabled { opacity: 0.35; }
+.chg-sum { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: var(--card-2, var(--bg)); }
+.chg-sum > div { display: flex; justify-content: space-between; align-items: baseline; }
+.chg-sum > div.back b { color: var(--danger); font-size: 20px; }
+.chg-sum > div.more b { color: var(--ok, #1f8a4c); font-size: 20px; }

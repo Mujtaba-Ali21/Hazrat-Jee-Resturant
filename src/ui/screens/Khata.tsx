@@ -142,7 +142,7 @@ export function PartyScreen({ id }: { id: string }) {
         {lines.length === 0 && <p className="muted pad">{t('Nothing yet.', 'ابھی کچھ نہیں۔')}</p>}
         {lines.map((e) => (
           <div key={e.id} className="lrow">
-            <span className={`tag ${e.type === 'paid' ? 'k-paid' : 'k-udhar'}`}>{e.type === 'paid' ? (cust ? t('Received', 'وصول') : t('Paid', 'دیا')) : t('Udhar', 'ادھار')}</span>
+            <span className={`tag ${e.type === 'paid' ? 'k-paid' : 'k-udhar'}`}>{e.adj ? t('Change', 'تبدیلی') : e.type === 'paid' ? (cust ? t('Received', 'وصول') : t('Paid', 'دیا')) : t('Udhar', 'ادھار')}</span>
             <span className="mid">
               <span className="nm">{e.orderNo ? `${t('Order', 'آرڈر')} #${e.orderNo}` : e.note || (e.type === 'paid' ? (cust ? t('Paid back', 'واپس دیے') : t('Paid to supplier', 'سپلائر کو دیے')) : t('Udhar', 'ادھار'))}</span>
               <span className="muted small">
