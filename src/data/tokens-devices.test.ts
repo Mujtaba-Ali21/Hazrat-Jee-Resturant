@@ -86,4 +86,15 @@ describe('token numbers on two devices', () => {
     for (let i = 0; i < 3; i++) got.push(token(await repo.placeOrder(order(), shop, [kitchen])));
     expect(got).toEqual([1, 2, 3]);
   });
+
+  it('start fresh: every order is gone and token numbers begin again', async () => {
+    internet = false;
+    current = 'A';
+    const first = await repo.placeOrder(order(), shop, [kitchen], { multi: false, take });
+    expect(token(await repo.placeOrder(order(), shop, [kitchen], { multi: false, take }))).toBe(2);
+    expect(await repo.resetBusiness({ parties: false })).toBe(2);
+    await repo.clearDayCounters(first.day);
+    expect((await repo.ordersBetween(first.day, first.day)).length).toBe(0);
+    expect(token(await repo.placeOrder(order(), shop, [kitchen], { multi: false, take }))).toBe(1);
+  });
 });

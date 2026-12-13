@@ -97,6 +97,33 @@ export async function deleteDoc(col: Collection, doc: BaseDoc): Promise<void> {
   await (await openStore()).put(col, [{ ...doc, deleted: true }]);
 }
 
+/**
+ * "Start fresh" (after training or testing): every sale, udhar entry, stock movement, expense and
+ * log entry is deleted – on this device and, through the online backup, on every device of the
+ * shop. The menu, settings, stock items and printer stay. With `parties`, customers and suppliers go too.
+ * Returns how many records were removed.
+ */
+export async function resetBusiness(opts: { parties: boolean }): Promise<number> {
+  const db = await openStore();
+  const cols: Collection[] = ['orders', 'ledger', 'moves', 'expenses', 'logs'];
+  if (opts.parties) cols.push('parties');
+  let n = 0;
+  for (const col of cols) {
+    const docs = await db.all<BaseDoc>(col);
+    if (!docs.length) continue;
+    for (let i = 0; i < docs.length; i += 200) await db.put(col, docs.slice(i, i + 200).map((d) => ({ ...d, deleted: true })));
+    n += docs.length;
+  }
+  return n;
+}
+
+/** Token counters of this device for a day back to zero (after "Start fresh"). */
+export async function clearDayCounters(day: string): Promise<void> {
+  const db = await openStore();
+  const own = await getNumberBlock();
+  for (const block of [own, { ...own, base: own.base + BLOCK }]) await db.setMeta(dayKey(day, block), { tokens: {}, orderNo: 0 });
+}
+
 /* ───────────────────────── This phone only ───────────────────────── */
 
 export { getDeviceId } from './devices';

@@ -40,6 +40,7 @@ export function SettingsScreen() {
   const syncInfo = useSync();
   const [names, setNames] = useState(false);
   const [pin, setPin] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [sample, setSample] = useState(false);
   const [billText, setBillText] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
@@ -225,6 +226,7 @@ export function SettingsScreen() {
         <Row title="Owner PIN" ur="مالک کا پن" hint={shop.pin ? 'Set – protects Sales, Menu and Settings' : 'Not set'} onClick={() => setPin(true)} chevron />
         <Row title="Backup" ur="بیک اپ" hint={backupHint(syncInfo)} onClick={() => open({ name: 'backup' })} chevron />
         <Row title="App updates" ur="ایپ اپڈیٹ" hint={`Version ${__APP_VERSION__} · updates arrive by themselves over WiFi`} onClick={() => open({ name: 'updates' })} chevron />
+        <Row title="Start fresh" ur="نئے سرے سے شروع" hint="Delete all sales, udhar and stock history – after training or testing" onClick={() => setFresh(true)} chevron />
       </Section>
 
       <Section title="About" ur="معلومات">
@@ -256,6 +258,7 @@ export function SettingsScreen() {
       <BillTextSheet open={billText} onClose={() => setBillText(false)} />
       <StaffSheet open={staffOpen} onClose={() => setStaffOpen(false)} />
       <ChangePinSheet open={pin} onClose={() => setPin(false)} />
+      <StartFreshSheet open={fresh} onClose={() => setFresh(false)} />
       <SampleSlips open={sample} onClose={() => setSample(false)} />
     </Page>
   );
@@ -381,6 +384,85 @@ function SampleSlips({ open, onClose }: { open: boolean; onClose: () => void }) 
         ))}
       </div>
       {!slips.length && <p className="muted">Add some services first.</p>}
+    </Sheet>
+  );
+}
+
+/**
+ * "Start fresh": after showing the owner the app (test orders, test stock), wipe the business
+ * records on every device of the shop. Hard to do by mistake: type RESET, then hold the button.
+ */
+function StartFreshSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
+  const startFresh = useApp((s) => s.startFresh);
+  const say = useApp((s) => s.say);
+  const [word, setWord] = useState('');
+  const [parties, setParties] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [hold, setHold] = useState<number | null>(null);
+  const ok = word.trim().toUpperCase() === 'RESET';
+  const close = () => {
+    setWord('');
+    setParties(false);
+    setHold(null);
+    onClose();
+  };
+  const go = async () => {
+    setBusy(true);
+    try {
+      const n = await startFresh(parties);
+      say(`Started fresh – ${n} records deleted on every device.`);
+      close();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const down = () => {
+    if (!ok || busy) return;
+    const id = window.setTimeout(() => {
+      setHold(null);
+      void go();
+    }, 2000);
+    setHold(id);
+  };
+  const up = () => {
+    if (hold) window.clearTimeout(hold);
+    setHold(null);
+  };
+  return (
+    <Sheet open={open} onClose={close} title={<L en="Start fresh" ur="نئے سرے سے شروع" />}>
+      <div className="pad fresh">
+        <p>
+          <b>{t('Deletes for good, on every phone, tablet and the website of this shop:', 'اس دکان کے ہر فون، ٹیبلٹ اور ویب سائٹ سے ہمیشہ کے لیے مٹ جائے گا:')}</b>
+        </p>
+        <ul className="muted">
+          <li>{t('All orders and sales (token numbers start again from 1)', 'تمام آرڈر اور سیل (ٹوکن پھر 1 سے)')}</li>
+          <li>{t('All udhar entries (customers and suppliers)', 'تمام ادھار کے اندراج')}</li>
+          <li>{t('All stock history – stock bought, cooked, thrown away, counted (stock goes back to 0)', 'اسٹاک کی ساری ہسٹری – اسٹاک 0 ہو جائے گا')}</li>
+          <li>{t('All expenses and the activity log', 'تمام خرچے اور ایکٹیویٹی لاگ')}</li>
+        </ul>
+        <p className="muted">{t('Kept: the menu, prices, recipes, stock items, settings, printer, licence.', 'رہے گا: مینو، قیمتیں، ریسیپی، اسٹاک آئٹم، سیٹنگز، پرنٹر، لائسنس۔')}</p>
+        <div className="srow">
+          <div className="srow-text">
+            <div className="srow-title">
+              <b>{t('Also delete customers and suppliers', 'گاہک اور سپلائر بھی مٹا دیں')}</b>
+            </div>
+          </div>
+          <Switch on={parties} onChange={setParties} label="Also delete customers and suppliers" />
+        </div>
+        <Field label="Type RESET to confirm" ur="تصدیق کے لیے RESET لکھیں" value={word} onChange={setWord} placeholder="RESET" />
+        <button
+          type="button"
+          className={`btn danger block hold${hold ? ' holding' : ''}`}
+          disabled={!ok || busy}
+          onPointerDown={down}
+          onPointerUp={up}
+          onPointerLeave={up}
+          onPointerCancel={up}
+        >
+          {busy ? t('Deleting…', 'مٹایا جا رہا ہے…') : hold ? t('Keep holding…', 'دبائے رکھیں…') : t('Hold for 2 seconds to delete everything', 'سب مٹانے کے لیے 2 سیکنڈ دبائیں')}
+        </button>
+      </div>
     </Sheet>
   );
 }

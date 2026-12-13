@@ -100,3 +100,24 @@ export async function peekShared(day: string, ms = 1500): Promise<LastNumbers | 
     return null;
   }
 }
+
+/** "Start fresh": the shop's shared count for a day back to zero (the next order online gets 1). */
+export async function resetShared(day: string, ms = 5000): Promise<boolean> {
+  const code = sync.info.shopCode;
+  if (!code || !online()) return false;
+  try {
+    const { db, fs } = await within(connectFirebase(), ms);
+    const ref = fs.doc(db, 'shops', code, 'settings', docId(day));
+    await within(
+      fs.runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const d = (snap.exists() ? snap.data() : {}) as Partial<TokDoc>;
+        tx.set(ref, { id: docId(day), updatedAt: Math.max(Date.now(), (d.updatedAt ?? 0) + 1), t: {}, o: 0 });
+      }),
+      ms,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

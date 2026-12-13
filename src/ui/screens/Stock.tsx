@@ -346,7 +346,7 @@ function BuySheet({ onClose, first }: { onClose: () => void; first?: string }) {
             <StockSelect value={r.stockId} onChange={(id) => set(i, { stockId: id })} filter={(x) => !x.batch} />
             <div className="two-in">
               <label className="fl"><span className="lab">{t('Quantity', 'مقدار')} {s ? `(${UNITS[s.unit].en})` : ''}</span><input className="input" inputMode="decimal" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></label>
-              <label className="fl"><span className="lab">{t('Total paid (Rs)', 'کل رقم')}</span><input className="input" inputMode="numeric" value={r.cost} onChange={(e) => set(i, { cost: e.target.value })} /></label>
+              <label className="fl"><span className="lab">{payMode === 'paid' ? t('Total paid (Rs)', 'کل رقم') : t('Bill total (Rs)', 'بل کی کل رقم')}</span><input className="input" inputMode="numeric" value={r.cost} onChange={(e) => set(i, { cost: e.target.value })} /></label>
             </div>
             {s && per > 0 && (
               <p className={`small ${usual && per > usual * 1.15 ? 'err' : 'muted'}`}>

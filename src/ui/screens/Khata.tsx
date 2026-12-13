@@ -17,6 +17,8 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 
 const days = (ms: number) => Math.floor((Date.now() - ms) / 86_400_000);
+const owedFor = (d: number, t: (en: string, ur?: string) => string) =>
+  d <= 0 ? t('owed since today', 'آج سے باقی') : d === 1 ? t('owed since yesterday', 'کل سے باقی') : `${t('owed for', 'باقی از')} ${d} ${t('days', 'دن')}`;
 
 /* ───────────────────────────── The khata list ───────────────────────────── */
 
@@ -41,7 +43,7 @@ export function KhataScreen({ kind: first = 'customer' }: { kind?: 'customer' | 
       <div className={`khata-hero ${kind}`}>
         <span className="kh-l">{kind === 'customer' ? t('Customers owe you', 'گاہکوں پر آپ کا ادھار') : t('You owe suppliers', 'آپ نے سپلائرز کو دینا ہے')}</span>
         <span className="kh-v num">{rs(total)}</span>
-        <span className="kh-s">{owing} {kind === 'customer' ? t('people still owe', 'لوگوں پر باقی ہے') : t('suppliers to pay', 'سپلائرز کو دینا ہے')}</span>
+        <span className="kh-s">{owing} {kind === 'customer' ? t(owing === 1 ? 'person still owes' : 'people still owe', 'لوگوں پر باقی ہے') : t(owing === 1 ? 'supplier to pay' : 'suppliers to pay', 'سپلائرز کو دینا ہے')}</span>
       </div>
 
       {rows.length > 4 && <input className="input search" placeholder={t('Search name or phone…', 'نام یا فون سے تلاش…')} value={q} onChange={(e) => setQ(e.target.value)} />}
@@ -65,7 +67,7 @@ export function KhataScreen({ kind: first = 'customer' }: { kind?: 'customer' | 
               <span className="muted small">
                 {r.party.phone && <span className="num">{r.party.phone}</span>}
                 {r.party.phone && r.oldestOpenAt ? ' · ' : ''}
-                {r.oldestOpenAt && r.balance > 0 ? `${t('owed for', 'باقی از')} ${days(r.oldestOpenAt)} ${t('days', 'دن')}` : ''}
+                {r.oldestOpenAt && r.balance > 0 ? owedFor(days(r.oldestOpenAt), t) : ''}
                 {r.balance <= 0 && t('all clear', 'حساب صاف')}
               </span>
             </span>
@@ -76,8 +78,11 @@ export function KhataScreen({ kind: first = 'customer' }: { kind?: 'customer' | 
       </div>
 
       <p className="muted small pad">
-        {t('Udhar is a sale: it counts in Sales on the day the food went out. The money counts as received when it comes back.',
-          'ادھار بھی سیل ہے: کھانا جس دن گیا اسی دن سیل میں گنا جاتا ہے۔ پیسے واپس آنے پر وصول ہوتے ہیں۔')}
+        {kind === 'customer'
+          ? t('Udhar is a sale: it counts in Sales on the day the food went out. The money counts as received when it comes back.',
+              'ادھار بھی سیل ہے: کھانا جس دن گیا اسی دن سیل میں گنا جاتا ہے۔ پیسے واپس آنے پر وصول ہوتے ہیں۔')
+          : t('Stock bought on udhar is added here from "Stock came in". Each payment you make brings the amount down.',
+              'ادھار پر لیا مال "مال آیا" سے یہاں لکھا جاتا ہے۔ ہر ادائیگی سے رقم کم ہوتی ہے۔')}
       </p>
 
       <PartySheet open={adding} kind={kind} onClose={() => setAdding(false)} onSaved={(p) => open({ name: 'party', id: p.id })} />

@@ -27,7 +27,7 @@ import * as lic from '../data/licence';
 import * as repo from '../data/repo';
 import * as updates from '../data/updates';
 import { printSlips, warmUpPrinting, type PrintProgress } from '../printing/printer';
-import { isSharedShop, peekShared, takeShared } from '../sync/tokens';
+import { isSharedShop, peekShared, resetShared, takeShared } from '../sync/tokens';
 import { checkBinding, guarded, lastBinding, overDeviceLimit } from '../sync/licBind';
 
 /**
@@ -162,6 +162,8 @@ interface AppState {
   // actions
   start(): Promise<void>;
   reloadMenu(): Promise<void>;
+  /** Owner / Vyranium: delete every sale, udhar entry, stock movement and expense (all devices). */
+  startFresh(parties: boolean): Promise<number>;
   setupShop(kind: 'sample' | 'blank', nameEn: string, nameUr: string): Promise<void>;
   linkedShop(): Promise<void>;
 
@@ -358,9 +360,33 @@ export const useApp = create<AppState>()((set, get) => ({
     }
   },
 
+  async startFresh(parties) {
+    const shop = get().shop;
+    const n = await repo.resetBusiness({ parties });
+    const day = businessDay(Date.now(), shop?.dayStartHour ?? 5);
+    await repo.clearDayCounters(day);
+    void resetShared(day);
+    const now = Date.now();
+    await get().saveShop({ resetAt: now });
+    await repo.setMeta('resetSeen', now);
+    await repo.log({ at: now, kind: 'settings', text: `Started fresh: ${n} records cleared${parties ? ' (customers and suppliers too)' : ''}` }, shop?.dayStartHour);
+    set({ cart: [], last: null });
+    await Promise.all([get().reloadStock(), get().reloadKhata(), get().refreshNext(), get().refreshLicence()]);
+    sync.soon();
+    return n;
+  },
+
   async reloadMenu() {
     const m = await repo.loadMenu();
     set({ shop: m.shop, categories: m.categories, counters: m.counters, optionGroups: m.optionGroups, items: m.items });
+    // "Start fresh" done on another device: clear this device's token counters once.
+    if (m.shop?.resetAt && m.shop.resetAt > ((await repo.getMeta<number>('resetSeen')) ?? 0)) {
+      await repo.clearDayCounters(businessDay(Date.now(), m.shop.dayStartHour));
+      await repo.setMeta('resetSeen', m.shop.resetAt);
+      void get().refreshNext();
+      void get().reloadStock();
+      void get().reloadKhata();
+    }
     if (!get().cart.length) set({ orderType: defaultType(m.shop) });
     if (m.shop && get().phase === 'setup') set({ phase: 'ready' });
   },

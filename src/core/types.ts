@@ -217,6 +217,8 @@ export interface ShopSettings extends BaseDoc {
   shifts?: ShiftSettings;
   /** Shifts were switched off once for everyone (Dec 2026: one menu for now). */
   shiftsReset1?: boolean;
+  /** "Start fresh" was done at this time (ms): every device clears its own token counters once. */
+  resetAt?: number;
   /**
    * Logo printed at the top of bills: a black-and-white PNG as a data URL, 'brand' = the
    * logo that comes with the app, '' = no logo. Each printer can still switch it off.

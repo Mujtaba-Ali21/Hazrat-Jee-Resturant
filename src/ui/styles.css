@@ -1462,3 +1462,10 @@ svg.food { width: 100%; height: 100%; display: block; }
 .done .big .n.len3 { font-size: clamp(80px, min(27vw, 21vh), 160px); }
 .done .big .n.len4, .done .big .n.len5 { font-size: clamp(68px, min(21vw, 17vh), 132px); }
 .bigrow .n { line-height: 1.08; }
+
+/* Start fresh: hold-to-confirm button fills while held. */
+.fresh ul { margin: 6px 0 10px; padding-left: 20px; line-height: 1.55; }
+.fresh .srow { margin: 10px 0; }
+.fresh .btn.hold { margin-top: 14px; position: relative; overflow: hidden; }
+.fresh .btn.hold.holding::after { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0.18; transform-origin: left; animation: freshfill 2s linear forwards; }
+@keyframes freshfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
