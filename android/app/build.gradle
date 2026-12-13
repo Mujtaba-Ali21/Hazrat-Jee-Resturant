@@ -1,3 +1,11 @@
+def appVersionName() {
+    return new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+}
+def appVersionCode() {
+    def p = appVersionName().tokenize('.').collect { it as int }
+    return p[0] * 10000 + p[1] * 100 + p[2]
+}
+
 apply plugin: 'com.android.application'
 
 android {
@@ -7,8 +15,11 @@ android {
         applicationId "vyr.pos.hazratjee"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Native version = package.json version (2.0.3 → code 20003). A new install with a higher
+        // version makes the WiFi-update plugin drop older downloaded updates (resetWhenUpdate),
+        // so the freshly installed app is what runs.
+        versionCode appVersionCode()
+        versionName appVersionName()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
